@@ -377,11 +377,11 @@ describe('Avaliador Sintático', () => {
             });
 
             it.each([
-                ['Adicione 1 o contador.', /"para"/],
+                ['Adicione 1 o contador.', /"para", "ao" ou "à"/],
                 ['Subtraia 1 para o contador.', /"desde"/],
                 ['Multiplique o número 10.', /"por"/],
                 ['Divida 10 por 2.', /conceito que recebe o resultado/],
-                ['Adicione 1 para 2.', /conceito que recebe o resultado/],
+                ['Adicione 1 para 2.', /artigo após "para"/],
             ])('"%s" lança erro', (codigo, mensagem) => {
                 const simbolos = lexador.mapear([codigo]).simbolos;
                 expect(() => avaliadorSintatico.analisar(simbolos)).toThrow(mensagem);
@@ -390,6 +390,70 @@ describe('Avaliador Sintático', () => {
             it('Comandos aritméticos são permitidos no corpo de um "Se"', () => {
                 const se = analisarUma('Se o contador for 0, adicione 1 para o contador; multiplique o contador por 2.');
                 expect(se.corpo).toHaveLength(2);
+            });
+        });
+
+        describe('Destinos com "ao" e "à"', () => {
+            function analisarUma(codigo: string): any {
+                const resultado = avaliadorSintatico.analisar(lexador.mapear([codigo]).simbolos);
+                expect(resultado).toHaveLength(1);
+                return resultado[0];
+            }
+
+            it.each([
+                ['Atribua 1 ao número.', 'ao', 'número'],
+                ['Atribua 1 à contagem.', 'à', 'contagem'],
+                ['Atribua 1 aos twips.', 'aos', 'twips'],
+                ['Atribua 1 às margens.', 'às', 'margens'],
+                ['Atribua o segundo número ao número.', 'ao', 'número'],
+            ])('"%s"', (codigo, contracao, nome) => {
+                const atribua = analisarUma(codigo);
+                expect(atribua.conceitoAlvo).toBeInstanceOf(ReferenciaContexto);
+                expect(atribua.conceitoAlvo.referenciaConceito.lexema.toLowerCase()).toBe(contracao);
+                expect(atribua.conceitoAlvo.nome).toBe(nome);
+            });
+
+            it('O valor termina antes da contração: "o segundo número" e não "o segundo número ao"', () => {
+                const atribua = analisarUma('Atribua o segundo número ao número.');
+                expect(atribua.valor.nome).toBe('segundo número');
+            });
+
+            it('Possessivos depois de "à"', () => {
+                const atribua = analisarUma('Atribua a coordenada X1 desta caixa à coordenada X desta localização.');
+                expect(atribua.conceitoAlvo).toBeInstanceOf(AcessoPossessivo);
+                expect(atribua.conceitoAlvo.campo).toBe('coordenada x');
+                expect(atribua.conceitoAlvo.dono.nome).toBe('localização');
+            });
+
+            it('Linhas da biblioteca padrão original', () => {
+                const resultado = avaliadorSintatico.analisar(lexador.mapear([
+                    'Atribua o caractere final deste subtexto mais 1 ao caractere final deste subtexto.',
+                    'Atribua os graus vezes 3600 dividido por 3840 ao pontos osmosianos.',
+                    'Atribua a coordenada Y2 desta caixa menos os twips à coordenada Y desta localização final desta linha reta.',
+                ]).simbolos) as any[];
+                expect(resultado).toHaveLength(3);
+                expect(resultado[0].valor).toBeInstanceOf(Binario);
+                expect(resultado[0].conceitoAlvo.campo).toBe('caractere final');
+                expect(resultado[1].conceitoAlvo.nome).toBe('pontos osmosianos');
+                expect(resultado[2].conceitoAlvo.dono.campo).toBe('localização final');
+                expect(resultado[2].conceitoAlvo.dono.dono.nome).toBe('linha reta');
+            });
+
+            it('"Adicione 1 ao contador." e "Adicione 2 à largura desta caixa."', () => {
+                const contador = analisarUma('Adicione 1 ao contador.');
+                expect(contador.alvo.nome).toBe('contador');
+                const largura = analisarUma('Adicione 2 à largura desta caixa.');
+                expect(largura.alvo).toBeInstanceOf(AcessoPossessivo);
+            });
+
+            it('Contração sem nome lança erro', () => {
+                const simbolos = lexador.mapear(['Atribua 1 ao.']).simbolos;
+                expect(() => avaliadorSintatico.analisar(simbolos)).toThrow(/Esperado um nome após "ao"/);
+            });
+
+            it('Outra contração no lugar de "para" lança erro', () => {
+                const simbolos = lexador.mapear(['Atribua 1 no número.']).simbolos;
+                expect(() => avaliadorSintatico.analisar(simbolos)).toThrow(/"para", "ao" ou "à"/);
             });
         });
 

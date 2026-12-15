@@ -67,6 +67,7 @@ export const palavrasReservadas = {
   ESTES: tiposDeSimbolos.PRONOMES_DEMONSTRATIVOS_2A_PESSOA,
   // CONTRAÇÕES. PRECISAM SER DESFEITAS ANTES DE PODEREM SER ANALISADAS PELO INTERPRETADOR
   À: tiposDeSimbolos.CONTRAÇÕES,
+  ÀS: tiposDeSimbolos.CONTRAÇÕES,
   AO: tiposDeSimbolos.CONTRAÇÕES,
   AOS: tiposDeSimbolos.CONTRAÇÕES,
   DESSA: tiposDeSimbolos.CONTRAÇÕES,

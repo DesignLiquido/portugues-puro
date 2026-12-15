@@ -412,6 +412,26 @@ describe('Aritmética', () => {
             });
         });
 
+it('Destinos com "ao" e "à"', async () => {
+            const saidas: string[] = [];
+            interpretador.funcaoDeRetorno = (saida: string) => saidas.push(saida);
+            const declaracoes = avaliadorSintatico.analisar(lexador.mapear([
+                'Uma caixa é uma estrutura com uma largura e uma altura.',
+                'Uma largura é um número.',
+                'Uma altura é um número.',
+                'Atribua 5 para um número.',
+                'Atribua o número vezes 2 ao número.',
+                'Atribua o número à largura desta caixa.',
+                'Adicione 3 à largura desta caixa.',
+                'Adicione 1 ao número.',
+                'Escreva o número.',
+                'Escreva a largura desta caixa.',
+            ]).simbolos);
+            await interpretador.interpretar(declaracoes);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['11', '13']);
+        });
+
         it.skip('"Atribua $4D2 para um número hexadecimal."', async () => {
             let retornoSaida: string = '';
             const funcaoDeRetorno = (saida: string) => retornoSaida = saida;

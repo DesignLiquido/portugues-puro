@@ -319,6 +319,27 @@ export class AvaliadorSintatico {
     }
 
     /**
+     * O destino de "Atribua" e "Adicione", depois de "para" ou de uma contração
+     * que equivale a "para" + artigo definido:
+     *   para o número   ->  ao número
+     *   para a largura  ->  à largura desta caixa
+     *   para os twips   ->  aos twips
+     * @param mensagemDeErro Usada quando não há "para", "ao" ou "à".
+     */
+    private destinoAposPara(mensagemDeErro: string): ReferenciaContexto | AcessoPossessivo {
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.PARA)) {
+            const para = this.avancarEDevolverAnterior();
+            return this.referencia(`Esperado um artigo após "${para.lexema}", como em "para o número".`);
+        }
+
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.CONTRAÇÕES) && ['ao', 'à', 'aos', 'às'].includes(this.lexemaAtual())) {
+            return this.restoReferencia(this.avancarEDevolverAnterior());
+        }
+
+        throw this.erro(this.simboloAtual(), mensagemDeErro);
+    }
+
+    /**
      * O alvo de uma operação aritmética, que precisa ser uma referência a um
      * conceito ou campo: "o contador", "a largura desta caixa".
      */
@@ -339,8 +360,9 @@ export class AvaliadorSintatico {
         switch (verbo.tipo) {
             case tiposDeSimbolos.ADICIONE: {
                 const operando = this.expressao(mensagemOperando);
-                this.consumir(tiposDeSimbolos.PARA, `Esperado "para" após o valor em "${verbo.lexema}". Ex.: "Adicione 1 para o contador."`);
-                const alvo = this.alvoAritmetico(verbo);
+                const alvo = this.destinoAposPara(
+                    `Esperado "para", "ao" ou "à" após o valor em "${verbo.lexema}". Ex.: "Adicione 1 para o contador." ou "Adicione 1 ao contador."`
+                );
                 this.consumirFimDeDeclaracao();
                 return new OperacaoAritmetica(verbo.linha, 'adicione', alvo, operando);
             }
@@ -392,11 +414,13 @@ export class AvaliadorSintatico {
         }
         const valor = this.expressao(`Esperado um literal ou uma referência ao contexto após "Atribua".`);
 
-        this.consumir(tiposDeSimbolos.PARA, `Esperado um símbolo do grupo 'PARA' após literal ou identificador em declaração "Atribua".`);
         // Atribua 123 para um número.
         // Atribua 456 para o número. -> reatribuição do valor da variável local número.
-        // Atribua 10 para a largura desta caixa. -> atribuição a um campo de estrutura.
-        const alvo = this.referencia(`Esperado um símbolo do grupo 'ARTIGOS' após "para" em declaração "Atribua".`);
+        // Atribua 456 ao número. -> o mesmo, com "ao" no lugar de "para o".
+        // Atribua 10 à largura desta caixa. -> atribuição a um campo de estrutura.
+        const alvo = this.destinoAposPara(
+            `Esperado "para", "ao" ou "à" após o valor em "Atribua". Ex.: "Atribua 1 para um número." ou "Atribua 1 ao número."`
+        );
 
         this.consumirFimDeDeclaracao();
 
