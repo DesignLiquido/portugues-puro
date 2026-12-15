@@ -55,6 +55,14 @@ export class AvaliadorSintatico {
         throw this.erro(this.simbolos[this.atual], mensagemDeErro); // Se não for, lança uma exceção.
     }
 
+    private consumirUmDe(tipos: string[], mensagemDeErro: string): Simbolo { // Como `consumir`, mas aceita qualquer um dos tipos passados como argumento.
+        for (const tipo of tipos) {
+            if (this.verificarTipoSimboloAtual(tipo)) return this.avancarEDevolverAnterior();
+        }
+
+        throw this.erro(this.simbolos[this.atual], mensagemDeErro);
+    }
+
     private referenciaContextoComQualificador(operacao: string, referenciaSimboloAlvo: Simbolo, simboloAlvo: Simbolo) {
         switch (this.simbolos[this.atual].lexema.toLowerCase()) {
             case 'decimal':
@@ -76,8 +84,8 @@ export class AvaliadorSintatico {
         const valor = new Literal(simboloIdentificadorOuLiteral);
 
         this.consumir(tiposDeSimbolos.PARA, `Esperado um símbolo do grupo 'PARA' após literal ou identificador em declaração "Atribua".`);
-        const referenciaAlvoAtribuição = this.consumir(
-            (tiposDeSimbolos.ARTIGOS_INDEFINIDOS || tiposDeSimbolos.ARTIGOS_DEFINIDOS), 
+        const referenciaAlvoAtribuição = this.consumirUmDe(
+            [tiposDeSimbolos.ARTIGOS_INDEFINIDOS, tiposDeSimbolos.ARTIGOS_DEFINIDOS],
             `Esperado um símbolo do grupo 'ARTIGOS' após "para" em declaração "Atribua".`
         );
         // Atribua 123 para um número. 
@@ -120,12 +128,15 @@ export class AvaliadorSintatico {
                 );
 
                 this.consumir(tiposDeSimbolos.PARA, `Esperado um símbolo do grupo 'PARA' após literal ou identificador em declaração "Atribua".`);
-                this.consumir((tiposDeSimbolos.ARTIGOS_INDEFINIDOS || tiposDeSimbolos.ARTIGOS_DEFINIDOS), `Esperado um símbolo do grupo 'ARTIGOS' após "para" em declaração "Atribua".`);
-                // Atribua 123 para um número. 
+                const artigoSegundoConceito = this.consumirUmDe(
+                    [tiposDeSimbolos.ARTIGOS_INDEFINIDOS, tiposDeSimbolos.ARTIGOS_DEFINIDOS],
+                    `Esperado um símbolo do grupo 'ARTIGOS' após "para" em declaração "Atribua".`
+                );
+                // Atribua 123 para um número.
                 // Atribua o 456 para UM número. => Erro. Variável local [número] já declarada anteriormente.
                 //                    ^^
                 const segundaReferenciaConceito = this.avancarEDevolverAnterior();
-                const segundoConceito = new ReferenciaContexto(segundaReferenciaConceito.linha, segundaReferenciaConceito, segundaReferenciaConceito);
+                const segundoConceito = new ReferenciaContexto(segundaReferenciaConceito.linha, artigoSegundoConceito, segundaReferenciaConceito);
 
                 this.consumir(tiposDeSimbolos.PONTO, "Esperado ponto final para finalizar expressão.");
 
@@ -134,6 +145,8 @@ export class AvaliadorSintatico {
                     valor,
                     segundoConceito
                 );
+            default:
+                throw this.erro(this.simbolos[this.atual], `Esperado um literal ou uma referência ao contexto após "Atribua".`);
         }
     }
 
@@ -230,7 +243,7 @@ export class AvaliadorSintatico {
                 const conceito = this.avancarEDevolverAnterior();
 
                 if (this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR)) {
-                    construtoArgumento = this.referenciaContextoComQualificador("conversão", referenciaConceito, conceito);
+                    construtoArgumento = this.referenciaContextoComQualificador("escrita", referenciaConceito, conceito);
                 } else {
                     construtoArgumento = new ReferenciaContexto(
                         simboloEscreva.linha,
@@ -238,11 +251,6 @@ export class AvaliadorSintatico {
                         conceito
                     );
                 }
-                construtoArgumento = new ReferenciaContexto(
-                    simboloEscreva.linha,
-                    referenciaConceito,
-                    conceito
-                );
 
                 break;
             default:
@@ -268,6 +276,8 @@ export class AvaliadorSintatico {
                 return this.declaracaoEscreva();
             case tiposDeSimbolos.ARTIGOS_INDEFINIDOS:
                 return this.declaracaoAxioma();
+            default:
+                throw this.erro(this.simbolos[this.atual], `Declaração não reconhecida iniciada por "${this.simbolos[this.atual].lexema}".`);
         }
     }
 

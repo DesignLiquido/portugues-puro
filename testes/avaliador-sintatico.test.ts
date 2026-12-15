@@ -57,5 +57,38 @@ describe('Avaliador Sintático', () => {
             expect(resultado).toBeTruthy();
             expect(resultado).toHaveLength(3);
         });
+
+        it('"Atribua 1 para um número. Atribua 2 para o número." aceita artigo definido após "para"', () => {
+            const resultadoLexador = lexador.mapear(['Atribua 1 para um número.', 'Atribua 2 para o número.']);
+            const resultado: any[] = avaliadorSintatico.analisar(resultadoLexador.simbolos);
+            expect(resultado).toHaveLength(2);
+            expect(resultado[1].conceitoAlvo.referenciaConceito.lexema).toBe('o');
+        });
+
+        it('"Atribua o número para o total." aceita artigo definido após "para" em reatribuição', () => {
+            const resultadoLexador = lexador.mapear(['Atribua 1 para um número.', 'Atribua o número para o total.']);
+            const resultado: any[] = avaliadorSintatico.analisar(resultadoLexador.simbolos);
+            expect(resultado).toHaveLength(2);
+            expect(resultado[1].conceitoAlvo.referenciaConceito.lexema).toBe('o');
+            expect(resultado[1].conceitoAlvo.conceito.lexema).toBe('total');
+        });
+
+        it('"Escreva o número decimal." mantém o qualificador', () => {
+            const resultadoLexador = lexador.mapear(['Escreva o número decimal.']);
+            const resultado: any[] = avaliadorSintatico.analisar(resultadoLexador.simbolos);
+            expect(resultado).toHaveLength(1);
+            expect(resultado[0].argumentos[0].tipo.lexema).toBe('decimal');
+        });
+
+        it('Declaração não reconhecida lança erro em vez de entrar em laço infinito', () => {
+            const resultadoLexador = lexador.mapear(['Repita.']);
+            expect(() => avaliadorSintatico.analisar(resultadoLexador.simbolos)).toThrow(/Declaração não reconhecida/);
+            expect(avaliadorSintatico.erros).toHaveLength(1);
+        });
+
+        it('"Atribua" seguido de símbolo inesperado lança erro', () => {
+            const resultadoLexador = lexador.mapear(['Atribua para um número.']);
+            expect(() => avaliadorSintatico.analisar(resultadoLexador.simbolos)).toThrow(/após "Atribua"/);
+        });
     });
 });
