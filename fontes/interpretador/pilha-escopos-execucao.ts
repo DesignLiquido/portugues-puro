@@ -189,23 +189,18 @@ export class PilhaEscoposExecucao {
         return todasVariaveis;
     }
 
-    obterConceitoEmContexto(nome: string): Conceito {
-        for (let i = 1; i <= this.pilha.length - 1; i++) {
+    /**
+     * Procura um conceito pelo nome, do escopo mais interno para o mais externo.
+     * @returns O conceito, ou `undefined` se ele ainda não existir.
+     */
+    obterConceitoEmContexto(nome: string): Conceito | undefined {
+        for (let i = 1; i <= this.pilha.length; i++) {
             const contexto = this.pilha[this.pilha.length - i].contexto;
             if (contexto.hasOwnProperty(nome)) {
                 return contexto[nome];
             }
         }
 
-        // Conceito ainda não existe.
-        return {
-            nome,
-            valor: undefined
-        }
-
-        /* throw new ErroEmTempoDeExecucao(
-            new Simbolo('especial', nome, nome, -1),
-            "Conceito em contexto não definido: '" + nome + "'."
-        ); */
+        return undefined;
     }
 }

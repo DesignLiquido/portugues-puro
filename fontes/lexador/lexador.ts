@@ -107,10 +107,35 @@ export class Lexador {
         this.simbolos.push(new Simbolo(tipo, literal || texto, literal, this.linha + 1));
     }
 
+    /**
+     * Avança dentro da linha atual, sem passar para a próxima.
+     * Usado durante a leitura de números e palavras, para que o lexema
+     * possa ser extraído da linha correta.
+     */
+    private avançarNaLinha(): void {
+        this.atual += 1;
+    }
+
+    /**
+     * Se a leitura chegou ao final da linha, passa para a próxima.
+     */
+    private passarParaProximaLinhaSeNecessario(): void {
+        if (this.éFinalDaLinha() && !this.éUltimaLinha()) {
+            this.linha++;
+            this.atual = 0;
+        }
+    }
+
+    private adicionarSímboloDeUmCaractere(tipo: string): void {
+        this.avançarNaLinha();
+        this.adicionarSímbolo(tipo);
+        this.passarParaProximaLinhaSeNecessario();
+    }
+
     private analisarHexadecimal(): void {
-        this.avançar();
+        this.avançarNaLinha();
         while (this.éDigitoBase16(this.codigo[this.linha][this.atual])) {
-            this.avançar();
+            this.avançarNaLinha();
         }
 
         // TODO: Vai ter parte decimal?
@@ -125,24 +150,26 @@ export class Lexador {
         const hexadecimalCompleto = this.codigo[this.linha].substring(this.inicioSimbolo + 1, this.atual);
 
         this.adicionarSímbolo(tiposDeSimbolos.HEXADECIMAL, parseFloat(hexadecimalCompleto));
+        this.passarParaProximaLinhaSeNecessario();
     }
 
     private analisarNúmeroBase10(): void {
         while (this.éDigitoBase10(this.codigo[this.linha][this.atual])) {
-            this.avançar();
+            this.avançarNaLinha();
         }
 
         if (this.codigo[this.linha][this.atual] == '.' && this.éDigitoBase10(this.codigo[this.linha][this.atual + 1])) {
-            this.avançar();
+            this.avançarNaLinha();
 
             while (this.éDigitoBase10(this.codigo[this.linha][this.atual])) {
-                this.avançar();
+                this.avançarNaLinha();
             }
         }
 
         const numeroCompleto = this.codigo[this.linha].substring(this.inicioSimbolo, this.atual);
 
         this.adicionarSímbolo(tiposDeSimbolos.NÚMERO, parseFloat(numeroCompleto));
+        this.passarParaProximaLinhaSeNecessario();
     }
 
     private analisarTexto(delimitador = '"'): void {
@@ -165,34 +192,77 @@ export class Lexador {
 
     private identificarPalavraChave(): void {
         while (this.éAlfabetoOuDigito(this.codigo[this.linha][this.atual])) {
-            this.avançar();
+            this.avançarNaLinha();
         }
 
         const codigo: string = this.codigo[this.linha].substring(this.inicioSimbolo, this.atual).toUpperCase();
         const tipo: string = codigo in palavrasReservadas ? palavrasReservadas[codigo] : tiposDeSimbolos.IDENTIFICADOR;
 
         this.adicionarSímbolo(tipo);
+        this.passarParaProximaLinhaSeNecessario();
+    }
+
+    /**
+     * Comentários começam com `\` e vão até o final da linha.
+     * Ex.: `Uma contagem é um número. \ isto é ignorado`
+     */
+    private ignorarComentario(): void {
+        if (this.éUltimaLinha()) {
+            this.atual = this.codigo[this.linha].length;
+            return;
+        }
+
+        this.linha++;
+        this.atual = 0;
+    }
+
+    /**
+     * Observações ficam entre colchetes e podem ocupar mais de uma linha.
+     * Ex.: `Um grau é um número [cujos valores vão de 0 até 3599].`
+     */
+    private ignorarObservacao(): void {
+        const linhaInicial = this.linha + 1;
+        this.avançar();
+        while (!this.éFinalDoCodigo() && this.codigo[this.linha][this.atual] !== ']') {
+            this.avançar();
+        }
+
+        if (this.éFinalDoCodigo()) {
+            this.erros.push({
+                linha: linhaInicial,
+                caractere: '[',
+                mensagem: 'Observação não finalizada: esperado "]".',
+            } as ErroLexador);
+            return;
+        }
+
+        this.avançar(); // Consome o ']'.
     }
 
     private analisarCaractereAtual(): void {
         const caractere = this.codigo[this.linha][this.atual];
 
         switch (caractere) {
-            case '.':
-                this.adicionarSímbolo(tiposDeSimbolos.PONTO);
+            case undefined: // Linha vazia.
                 this.avançar();
+                break;
+            case '\\':
+                this.ignorarComentario();
+                break;
+            case '[':
+                this.ignorarObservacao();
+                break;
+            case '.':
+                this.adicionarSímboloDeUmCaractere(tiposDeSimbolos.PONTO);
                 break;
             case ',':
-                this.adicionarSímbolo(tiposDeSimbolos.VÍRGULA);
-                this.avançar();
+                this.adicionarSímboloDeUmCaractere(tiposDeSimbolos.VÍRGULA);
                 break;
             case ';':
-                this.adicionarSímbolo(tiposDeSimbolos.PONTO_E_VÍRGULA);
-                this.avançar();
+                this.adicionarSímboloDeUmCaractere(tiposDeSimbolos.PONTO_E_VÍRGULA);
                 break;
             case '/':
-                this.adicionarSímbolo(tiposDeSimbolos.BARRA);
-                this.avançar();
+                this.adicionarSímboloDeUmCaractere(tiposDeSimbolos.BARRA);
                 break;
             case '$':
                 this.analisarHexadecimal();
@@ -211,9 +281,9 @@ export class Lexador {
                 this.avançar();
                 break;
             default:
-                if (this.éDigitoBase10(caractere)) {this.analisarNúmeroBase10();} // se o caractere for um dígito, analisa o número.
+                if (this.éDigitoBase10(caractere)) this.analisarNúmeroBase10(); // se o caractere for um dígito, analisa o número.
                 // TODO: Adicionar suporte a números negativos, frações e números mistos.
-                if (this.éAlfabeto(caractere)) this.identificarPalavraChave();
+                else if (this.éAlfabeto(caractere)) this.identificarPalavraChave();
                 else {
                     this.erros.push({ // Se o caractere não for reconhecido, lança uma exceção.
                         linha: this.linha + 1,

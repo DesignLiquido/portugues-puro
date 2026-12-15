@@ -1,24 +1,31 @@
+import { AcessoPossessivo } from "../construtos/acesso-possessivo";
 import { Construto } from "../construtos/construto";
 import { Literal } from "../construtos/literal";
 import { ReferenciaContexto } from "../construtos/referencia-contexto";
 import { Atribua } from "../declaracoes/atribua";
+import { Axioma } from "../declaracoes/axioma";
 import { Declaracao } from "../declaracoes/declaracao";
 import { Escreva } from "../declaracoes/escreva";
+import { Estrutura } from "../declaracoes/estrutura";
 import { VisitanteComumInterface } from "../interfaces/visitante-comum-interface";
 import { ErroEmTempoDeExecucao } from "./erro-em-tempo-de-execucao";
 import { ErroInterpretador } from "./erro-interpretador";
 import { EscopoExecucao } from "./escopo-execucao";
 import { EspacoVariaveis } from "./espaco-variaveis";
 import { PilhaEscoposExecucao } from "./pilha-escopos-execucao";
+import { RegistroTipos } from "./registro-tipos";
+import { Conceito } from "./conceito";
 
 export class Interpretador implements VisitanteComumInterface {
     erros: ErroInterpretador[];
     pilhaEscoposExecucao: PilhaEscoposExecucao;
     funcaoDeRetorno: Function = null;
     resultadoInterpretador: Array<string> = [];
+    tipos: RegistroTipos;
 
     constructor(funcaoDeRetorno: Function = null) {
         this.erros = [];
+        this.tipos = new RegistroTipos();
         this.resultadoInterpretador = [];
         this.pilhaEscoposExecucao = new PilhaEscoposExecucao();
         this.funcaoDeRetorno = funcaoDeRetorno || console.log;
@@ -43,10 +50,6 @@ export class Interpretador implements VisitanteComumInterface {
             console.log('Aqui');
         } */
 
-        if (expressao instanceof ReferenciaContexto) {
-            return this.pilhaEscoposExecucao.obterConceitoEmContexto(expressao.conceito.lexema);  // Retorna o valor da variável.
-        }
-        
         return await expressao.aceitar(this); // Retorna o valor da expressão.
     }
 
@@ -54,26 +57,124 @@ export class Interpretador implements VisitanteComumInterface {
         let formatoTexto: string = '';
 
         for (const argumento of argumentos) {
-            const resultadoAvaliacao = await this.avaliar(argumento); // Avalia o argumento.
-            let valor = resultadoAvaliacao?.hasOwnProperty('valor') ? resultadoAvaliacao.valor : resultadoAvaliacao; // Obtém o valor do argumento.
-
+            const valor = await this.avaliar(argumento); // Avalia o argumento.
             formatoTexto += `${this.paraTexto(valor)} `; // Converte o valor do argumento para texto e concatena com o formato.
         }
 
         return formatoTexto.trimEnd();
     }
 
-    async visitarDeclaracaoAtribua(declaracao: Atribua): Promise<any> {
-        const valorResolvido = await this.avaliar(declaracao.valor);
-        if (declaracao.nome) { // Se a declaração tiver um nome ao invés de um valor literal, 
-            this.pilhaEscoposExecucao.atribuirVariavel(declaracao.nome, valorResolvido); // atribui o valor à variável.
-        } else {
-            const topoDaPilha = this.pilhaEscoposExecucao.topoDaPilha(); // Obtém o escopo de execução atual.
-            const alvo = await this.avaliar(declaracao.conceitoAlvo); // Obtém o conceito alvo da atribuição.
-            topoDaPilha.contexto[alvo.nome] = valorResolvido; // Atribui o valor à propriedade do contexto.
+    /**
+     * Registra no interpretador o tipo definido por um axioma ou por uma estrutura.
+     */
+    private registrarTipo(declaracao: Axioma | Estrutura): void {
+        if (declaracao instanceof Estrutura) {
+            this.tipos.definir({ nome: declaracao.nome, base: declaracao.nomeBase, campos: declaracao.campos });
+            return;
         }
 
-        return Promise.resolve(valorResolvido);
+        this.tipos.definir({ nome: declaracao.nome, base: declaracao.nomeBase });
+    }
+
+    /**
+     * Cópia profunda de valores, para que atribuir uma estrutura a outra
+     * não faça as duas compartilharem os mesmos campos.
+     */
+    private clonarValor(valor: any): any {
+        if (Array.isArray(valor)) return valor.map(item => this.clonarValor(item));
+        if (valor !== null && typeof valor === 'object' && !(valor instanceof Date)) {
+            const copia: { [chave: string]: any } = {};
+            for (const chave of Object.keys(valor)) {
+                copia[chave] = this.clonarValor(valor[chave]);
+            }
+            return copia;
+        }
+
+        return valor;
+    }
+
+    /**
+     * Obtém um conceito do contexto. Se o conceito ainda não existir, ele é criado
+     * com o valor inicial do seu tipo, que é deduzido a partir do nome
+     * ("o número" -> 0, "a caixa" -> uma caixa com campos iniciais).
+     */
+    private resolverConceito(referencia: ReferenciaContexto): Conceito {
+        const existente = this.pilhaEscoposExecucao.obterConceitoEmContexto(referencia.nome);
+        if (existente) return existente;
+
+        const tipo = this.tipos.resolverPorPrefixo(referencia.tipoDeclarado ?? referencia.nome);
+        const conceito: Conceito = {
+            nome: referencia.nome,
+            valor: tipo ? this.tipos.valorPadrao(tipo.nome) : undefined,
+            tipo: tipo?.nome
+        };
+
+        this.pilhaEscoposExecucao.topoDaPilha().contexto[referencia.nome] = conceito;
+        return conceito;
+    }
+
+    private nomeParaMensagem(expressao: ReferenciaContexto | AcessoPossessivo): string {
+        return expressao instanceof ReferenciaContexto ? expressao.nome : expressao.campo;
+    }
+
+    /**
+     * Avalia o dono de um acesso possessivo, garantindo que ele seja uma estrutura
+     * que possui o campo acessado.
+     */
+    private async avaliarDonoDoCampo(expressao: AcessoPossessivo): Promise<{ [campo: string]: any }> {
+        const dono = await this.avaliar(expressao.dono);
+        const nomeDono = this.nomeParaMensagem(expressao.dono);
+
+        if (dono === null || typeof dono !== 'object' || Array.isArray(dono)) {
+            throw new ErroEmTempoDeExecucao(
+                expressao.simbolosCampo[0],
+                `"${nomeDono}" não é uma estrutura, então não possui o campo "${expressao.campo}".`,
+                expressao.linha
+            );
+        }
+
+        if (!Object.prototype.hasOwnProperty.call(dono, expressao.campo)) {
+            throw new ErroEmTempoDeExecucao(
+                expressao.simbolosCampo[0],
+                `"${nomeDono}" não possui o campo "${expressao.campo}".`,
+                expressao.linha
+            );
+        }
+
+        return dono;
+    }
+
+    async visitarDeclaracaoAtribua(declaracao: Atribua): Promise<any> {
+        const valorResolvido = this.clonarValor(await this.avaliar(declaracao.valor));
+        if (declaracao.nome) { // Se a declaração tiver um nome ao invés de um valor literal, 
+            this.pilhaEscoposExecucao.atribuirVariavel(declaracao.nome, valorResolvido); // atribui o valor à variável.
+            return valorResolvido;
+        }
+
+        const alvo = declaracao.conceitoAlvo;
+        if (alvo instanceof AcessoPossessivo) { // Ex.: Atribua 10 para a largura desta caixa.
+            const dono = await this.avaliarDonoDoCampo(alvo);
+            dono[alvo.campo] = valorResolvido;
+            return valorResolvido;
+        }
+
+        if (alvo instanceof ReferenciaContexto) { // Ex.: Atribua 10 para um número.
+            const conceito = this.resolverConceito(alvo);
+            conceito.valor = valorResolvido;
+            return valorResolvido;
+        }
+
+        throw new ErroEmTempoDeExecucao(undefined, 'Alvo de atribuição inválido.', declaracao.linha);
+    }
+
+    async visitarDeclaracaoAxioma(declaracao: Axioma): Promise<any> {
+        this.registrarTipo(declaracao);
+        return null;
+    }
+
+    async visitarDeclaracaoEstrutura(declaracao: Estrutura): Promise<any> {
+        this.registrarTipo(declaracao);
+        return null;
     }
 
     async visitarDeclaracaoEscreva(declaracao: Escreva): Promise<any> {
@@ -93,9 +194,13 @@ export class Interpretador implements VisitanteComumInterface {
         return Promise.resolve(expressao.valor);
     }
 
+    async visitarExpressaoAcessoPossessivo(expressao: AcessoPossessivo): Promise<any> {
+        const dono = await this.avaliarDonoDoCampo(expressao);
+        return dono[expressao.campo];
+    }
+
     visitarExpressaoReferenciaContexto(expressao: ReferenciaContexto): Promise<any> {
-        const valorEmContexto = this.pilhaEscoposExecucao.obterConceitoEmContexto(expressao.conceito.lexema);
-        return Promise.resolve(valorEmContexto);
+        return Promise.resolve(this.resolverConceito(expressao).valor);
     }
 
     private paraTexto(objeto: any): any {
@@ -164,6 +269,15 @@ export class Interpretador implements VisitanteComumInterface {
 
     async interpretar(declaracoes: Declaracao[]): Promise<any> {
         this.erros = [];
+
+        // Tipos podem ser usados antes de serem definidos, como em uma conversa
+        // em que um termo é explicado depois de mencionado. Por isso todos os
+        // axiomas e estruturas são registrados antes da execução.
+        for (const declaracao of declaracoes) {
+            if (declaracao instanceof Axioma || declaracao instanceof Estrutura) {
+                this.registrarTipo(declaracao);
+            }
+        }
 
         const escopoExecucao: EscopoExecucao = {
             declaracoes: declaracoes,

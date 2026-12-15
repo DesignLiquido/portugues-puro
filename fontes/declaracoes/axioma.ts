@@ -1,18 +1,21 @@
 import { VisitanteComumInterface } from "../interfaces/visitante-comum-interface";
-import { Simbolo } from "../simbolo";
 import { Declaracao } from "./declaracao";
 
+/**
+ * Define um tipo derivado de outro tipo.
+ * Ex.: "Uma contagem é um número." -> nome "contagem", nomeBase "número".
+ */
 export class Axioma extends Declaracao {
-    simboloDefinicao: Simbolo;
-    simboloAxiomaAnterior: Simbolo;
+    nome: string;
+    nomeBase: string;
 
-    constructor(linha: number, simboloDefinicao: Simbolo, simboloAxiomaAnterior: Simbolo) {
+    constructor(linha: number, nome: string, nomeBase: string) {
         super(linha);
-        this.simboloDefinicao = simboloDefinicao;
-        this.simboloAxiomaAnterior = simboloAxiomaAnterior;
+        this.nome = nome;
+        this.nomeBase = nomeBase;
     }
 
-    aceitar(visitante: VisitanteComumInterface): Promise<any> {
-        throw new Error("Método não implementado.");
+    async aceitar(visitante: VisitanteComumInterface): Promise<any> {
+        return await visitante.visitarDeclaracaoAxioma(this);
     }
 }
