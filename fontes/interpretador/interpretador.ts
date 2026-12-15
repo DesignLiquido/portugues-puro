@@ -237,10 +237,19 @@ export class Interpretador implements VisitanteComumInterface {
     private exigirNumero(valor: any, construto: Construto, operacao: string): number {
         if (typeof valor === 'number' && !Number.isNaN(valor)) return valor;
 
+        if (construto instanceof Binario && construto.operador === 'junto com') {
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `Um texto concatenado não pode ser usado em "${operacao}". As operações são avaliadas da esquerda ` +
+                `para a direita, sem precedência: calcule o número em outra declaração antes de concatená-lo.`,
+                construto.linha
+            );
+        }
+
         const descricao = this.descrever(construto);
         const dica = construto instanceof ReferenciaContexto && valor === undefined
             ? ` Atribua um número a "${descricao}" antes, ou declare o seu tipo, como em "Um ${descricao} é um número."`
-            : '';
+            : typeof valor === 'string' ? ` Ele é um texto.` : '';
 
         throw new ErroEmTempoDeExecucao(
             undefined,
@@ -268,7 +277,34 @@ export class Interpretador implements VisitanteComumInterface {
         }
     }
 
+    /**
+     * Converte um valor usado em concatenação para texto. Números são escritos
+     * como na saída de "Escreva"; sinalizadores, como "sim" ou "não".
+     */
+    private exigirTexto(valor: any, construto: Construto): string {
+        if (typeof valor === 'string') return valor;
+        if (typeof valor === 'number' && !Number.isNaN(valor)) return String(valor);
+        if (typeof valor === 'boolean') return valor ? 'sim' : 'não';
+
+        const descricao = this.descrever(construto);
+        const motivo = valor !== null && typeof valor === 'object'
+            ? `é uma estrutura. Concatene os seus campos, como em "o campo desta ${descricao}".`
+            : `não tem valor. Atribua um texto a "${descricao}" antes, ou declare o seu tipo, como em "Um ${descricao} é uma string."`;
+
+        throw new ErroEmTempoDeExecucao(
+            undefined,
+            `"${descricao}" não pode ser concatenado: ${motivo}`,
+            construto.linha
+        );
+    }
+
     async visitarExpressaoBinario(expressao: Binario): Promise<any> {
+        if (expressao.operador === 'junto com') {
+            const esquerda = this.exigirTexto(await this.avaliar(expressao.esquerda), expressao.esquerda);
+            const direita = this.exigirTexto(await this.avaliar(expressao.direita), expressao.direita);
+            return esquerda + direita;
+        }
+
         const esquerda = this.exigirNumero(await this.avaliar(expressao.esquerda), expressao.esquerda, expressao.operador);
         const direita = this.exigirNumero(await this.avaliar(expressao.direita), expressao.direita, expressao.operador);
         return this.calcular(expressao.operador, esquerda, direita, expressao.linha);

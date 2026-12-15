@@ -54,6 +54,18 @@ const operadoresDeUmaPalavra: { [lexema: string]: OperadorAritmetico } = {
     vezes: 'vezes',
 };
 
+/**
+ * Palavras que introduzem a concatenação de textos, seguidas de "com" ou "de":
+ * "o nome JUNTO COM o sobrenome", "\"Olá, \" SEGUIDO DE o nome".
+ */
+const operadoresDeConcatenacao = ['junto', 'juntamente', 'seguido', 'seguida', 'acompanhado', 'acompanhada'];
+
+/**
+ * Contrações de "de" com artigo que, depois de um operador de concatenação,
+ * servem de artigo à referência seguinte: "seguido DO nome", "junto DA cidade".
+ */
+const contracoesDeConcatenacao = ['do', 'da', 'dos', 'das', 'dum', 'duma'];
+
 /** Declarações permitidas no corpo de um "Se". */
 const declaracoesPermitidasEmCondicao = [
     tiposDeSimbolos.ADICIONE,
@@ -229,11 +241,23 @@ export class AvaliadorSintatico {
      * como em "a quantidade de vezes".
      * @returns O operador e a quantidade de símbolos que ele ocupa, ou `undefined`.
      */
-    private operadorAritmeticoAtual(): { operador: OperadorAritmetico, simbolos: number } | undefined {
+    private operadorAritmeticoAtual(): { operador: OperadorAritmetico, simbolos: number, contraido?: boolean } | undefined {
         if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR)) return undefined;
 
         const lexema = this.lexemaAtual();
         const seguinte = this.simboloSeguinte();
+
+        if (operadoresDeConcatenacao.includes(lexema) && seguinte !== undefined) {
+            const preposicao = seguinte.lexema.toLowerCase();
+            const depois = this.simbolos[this.atual + 2];
+            if (['com', 'de'].includes(preposicao) && depois !== undefined && iniciosDeValor.includes(depois.tipo)) {
+                return { operador: 'junto com', simbolos: 2 };
+            }
+            // A contração faz o papel de artigo da referência seguinte, que começa por um nome.
+            if (contracoesDeConcatenacao.includes(preposicao) && depois?.tipo === tiposDeSimbolos.IDENTIFICADOR) {
+                return { operador: 'junto com', simbolos: 1, contraido: true };
+            }
+        }
 
         if (lexema in operadoresDeUmaPalavra && seguinte !== undefined && iniciosDeValor.includes(seguinte.tipo)) {
             return { operador: operadoresDeUmaPalavra[lexema], simbolos: 1 };
@@ -366,8 +390,8 @@ export class AvaliadorSintatico {
     }
 
     /**
-     * Uma expressão: termos ligados por "mais", "menos", "vezes" e "dividido por",
-     * avaliados da esquerda para a direita, sem precedência, como em Plain English.
+     * Uma expressão: termos ligados por "mais", "menos", "vezes", "dividido por"
+     * e pelos operadores de concatenação ("junto com", "seguido de"...), avaliados da esquerda para a direita, sem precedência, como em Plain English.
      */
     private expressao(mensagemDeErro: string, pararEmConjuncao: boolean = false): Construto {
         return this.continuarExpressao(this.termo(mensagemDeErro, pararEmConjuncao), mensagemDeErro, pararEmConjuncao);
@@ -378,7 +402,10 @@ export class AvaliadorSintatico {
         while (operador) {
             const simboloOperador = this.simboloAtual();
             this.atual += operador.simbolos;
-            const direita = this.termo(`Esperado um valor após "${simboloOperador.lexema}".`, pararEmConjuncao);
+            const mensagem = `Esperado um valor após "${simboloOperador.lexema}".`;
+            const direita = operador.contraido
+                ? this.restoReferencia(this.avancarEDevolverAnterior(), pararEmConjuncao)
+                : this.termo(mensagem, pararEmConjuncao);
             esquerda = new Binario(simboloOperador.linha, esquerda, operador.operador, direita);
             operador = this.operadorAritmeticoAtual();
         }

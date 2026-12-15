@@ -408,7 +408,7 @@ describe('Aritmética', () => {
             it('Texto em aritmética gera erro', async () => {
                 await executar(['Atribua "abc" para um texto.', 'Escreva o texto mais 1.']);
                 expect(interpretador.erros.length).toBeGreaterThan(0);
-                expect(interpretador.erros[0].erroInterno.message).toBe('"texto" não é um número, então não pode ser usado em "mais".');
+                expect(interpretador.erros[0].erroInterno.message).toBe('"texto" não é um número, então não pode ser usado em "mais". Ele é um texto.');
             });
         });
 
