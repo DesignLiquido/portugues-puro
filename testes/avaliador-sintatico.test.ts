@@ -202,12 +202,12 @@ describe('Avaliador Sintático', () => {
         });
 
         describe('Se', () => {
-            function analisarSe(codigo: string | string[]): Se {
+            function analisarSe(codigo: string | string[]): any {
                 const linhas = Array.isArray(codigo) ? codigo : [codigo];
                 const resultado = avaliadorSintatico.analisar(lexador.mapear(linhas).simbolos);
                 expect(resultado).toHaveLength(1);
                 expect(resultado[0]).toBeInstanceOf(Se);
-                return resultado[0] as Se;
+                return resultado[0];
             }
 
             it('Na mesma linha: "Se o número for 0, retorne."', () => {

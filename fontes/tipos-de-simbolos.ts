@@ -31,6 +31,7 @@ export default {
     DEVOLVENDO: "DEVOLVENDO",
     DIGA: "DIGA",
     DIVIDA: "DIVIDA",
+    DOIS_PONTOS: "DOIS_PONTOS",
     DUM: "DUM",
     DUNS: "DUNS",
     DUMA: "DUMA",

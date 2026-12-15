@@ -1,5 +1,6 @@
 import { AcessoPossessivo } from "../construtos/acesso-possessivo";
 import { Binario } from "../construtos/binario";
+import { ChamadaDecisor } from "../construtos/chamada-decisor";
 import { Condicao } from "../construtos/condicao";
 import { Construto } from "../construtos/construto";
 import { Literal } from "../construtos/literal";
@@ -7,11 +8,14 @@ import { ReferenciaContexto } from "../construtos/referencia-contexto";
 import { Unario } from "../construtos/unario";
 import { Atribua } from "../declaracoes/atribua";
 import { Axioma } from "../declaracoes/axioma";
+import { CandidatoChamada, Chamada } from "../declaracoes/chamada";
 import { Itere, Pare, Reitere, Retorne } from "../declaracoes/controle-fluxo";
 import { Declaracao } from "../declaracoes/declaracao";
+import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
 import { Estrutura } from "../declaracoes/estrutura";
 import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
+import { DefinicaoRotina } from "../declaracoes/rotina";
 import { Se } from "../declaracoes/se";
 import { VisitanteComumInterface } from "../interfaces/visitante-comum-interface";
 import { ErroEmTempoDeExecucao } from "./erro-em-tempo-de-execucao";
@@ -19,9 +23,9 @@ import { ErroInterpretador } from "./erro-interpretador";
 import { EscopoExecucao } from "./escopo-execucao";
 import { EspacoVariaveis } from "./espaco-variaveis";
 import { PilhaEscoposExecucao } from "./pilha-escopos-execucao";
-import { RegistroTipos } from "./registro-tipos";
+import { RegistroTipos, TIPO_ESTRUTURA } from "./registro-tipos";
 import { Conceito } from "./conceito";
-import { SinalPare, SinalReitere, SinalRetorne } from "./sinais-controle";
+import { SinalDiga, SinalPare, SinalReitere, SinalRetorne } from "./sinais-controle";
 
 export class Interpretador implements VisitanteComumInterface {
     erros: ErroInterpretador[];
@@ -35,6 +39,12 @@ export class Interpretador implements VisitanteComumInterface {
      */
     limiteRepeticoes: number = 1_000_000;
     private repeticoesExecutadas: number = 0;
+    /**
+     * Quantas rotinas podem estar em execução ao mesmo tempo, umas chamando as outras.
+     * Protege contra recursões infinitas.
+     */
+    limiteChamadasAninhadas: number = 1_000;
+    private chamadasAninhadas: number = 0;
 
     constructor(funcaoDeRetorno: Function = null) {
         this.erros = [];
@@ -100,6 +110,7 @@ export class Interpretador implements VisitanteComumInterface {
             for (const chave of Object.keys(valor)) {
                 copia[chave] = this.clonarValor(valor[chave]);
             }
+            if (valor[TIPO_ESTRUTURA]) (copia as any)[TIPO_ESTRUTURA] = valor[TIPO_ESTRUTURA];
             return copia;
         }
 
@@ -276,6 +287,160 @@ export class Interpretador implements VisitanteComumInterface {
 
     visitarExpressaoLiteral(expressao: Literal): Promise<any> {
         return Promise.resolve(expressao.valor);
+    }
+
+    // ----------------------------------------------------------------------
+    // Rotinas
+    // ----------------------------------------------------------------------
+
+    async visitarDeclaracaoRotina(declaracao: DefinicaoRotina): Promise<any> {
+        return null; // As chamadas já apontam para as rotinas que correspondem a elas.
+    }
+
+    async visitarDeclaracaoChamada(declaracao: Chamada): Promise<any> {
+        await this.executarRotina(declaracao.candidatos, declaracao.linha);
+        return null;
+    }
+
+    async visitarExpressaoChamadaDecisor(expressao: ChamadaDecisor): Promise<boolean> {
+        const decisao = await this.executarRotina(expressao.candidatos, expressao.linha);
+        return expressao.negada ? !decisao : decisao;
+    }
+
+    async visitarDeclaracaoDiga(declaracao: Diga): Promise<any> {
+        throw new SinalDiga(declaracao.valor);
+    }
+
+    /**
+     * Verifica se um valor pode ser passado para um parâmetro do tipo informado.
+     * Valores ainda indefinidos e tipos desconhecidos são aceitos.
+     */
+    private compativel(valor: any, nomeTipo: string): boolean {
+        if (valor === undefined || valor === null) return true;
+
+        const tipo = this.tipos.resolverPorPrefixo(nomeTipo);
+        const raiz = tipo ? this.tipos.raiz(tipo.nome) : undefined;
+        if (!tipo || !raiz) return true;
+
+        if (raiz.campos) {
+            if (typeof valor !== 'object' || Array.isArray(valor)) return false;
+            const tipoDoValor = valor[TIPO_ESTRUTURA];
+            return !tipoDoValor || this.tipos.derivaDe(tipoDoValor, tipo.nome);
+        }
+
+        switch (raiz.nome) {
+            case 'número':
+            case 'byte':
+                return typeof valor === 'number';
+            case 'string':
+            case 'texto':
+            case 'caractere':
+                return typeof valor === 'string';
+            case 'sinalizador':
+                return typeof valor === 'boolean';
+            case 'estrutura':
+                return typeof valor === 'object';
+            default:
+                return true;
+        }
+    }
+
+    /**
+     * O valor atual de um argumento, sem criar conceitos que ainda não existem.
+     * Um conceito que ainda não existe é verificado pelo valor inicial do seu tipo.
+     */
+    private async valorParaVerificacao(argumento: Construto): Promise<any> {
+        if (argumento instanceof ReferenciaContexto) {
+            const existente = this.pilhaEscoposExecucao.obterConceitoEmContexto(argumento.nome);
+            if (existente) return existente.valor;
+
+            const tipo = this.tipos.resolverPorPrefixo(argumento.tipoDeclarado ?? argumento.nome);
+            return tipo ? this.tipos.valorPadrao(tipo.nome) : undefined;
+        }
+
+        return await this.avaliar(argumento);
+    }
+
+    /**
+     * Quando mais de uma rotina corresponde à frase, escolhe a primeira cujos
+     * parâmetros aceitam os valores dos argumentos.
+     */
+    private async escolherCandidato(candidatos: CandidatoChamada[]): Promise<CandidatoChamada> {
+        if (candidatos.length === 1) return candidatos[0];
+
+        for (const candidato of candidatos) {
+            let aceita = true;
+            for (let i = 0; i < candidato.argumentos.length && aceita; i++) {
+                const valor = await this.valorParaVerificacao(candidato.argumentos[i]);
+                aceita = this.compativel(valor, candidato.cabecalho.parametros[i].tipo);
+            }
+            if (aceita) return candidato;
+        }
+
+        return candidatos[0];
+    }
+
+    /**
+     * Liga um argumento a um parâmetro. Como em Plain English, a passagem é por referência:
+     * se a rotina altera o parâmetro, o conceito ou campo de quem chamou também muda.
+     */
+    private async vincularArgumento(argumento: Construto, nomeParametro: string): Promise<Conceito> {
+        if (argumento instanceof ReferenciaContexto) {
+            return this.resolverConceito(argumento); // O mesmo conceito, com outro nome.
+        }
+
+        if (argumento instanceof AcessoPossessivo) {
+            const dono = await this.avaliarDonoDoCampo(argumento);
+            const campo = argumento.campo;
+            return {
+                nome: nomeParametro,
+                get valor() { return dono[campo]; },
+                set valor(novoValor: any) { dono[campo] = novoValor; },
+            };
+        }
+
+        return { nome: nomeParametro, valor: this.clonarValor(await this.avaliar(argumento)) };
+    }
+
+    /**
+     * Executa a rotina escolhida entre os candidatos.
+     * @returns A decisão, em funções; `null` em rotinas.
+     */
+    private async executarRotina(candidatos: CandidatoChamada[], linha: number): Promise<any> {
+        const candidato = await this.escolherCandidato(candidatos);
+        const { cabecalho } = candidato;
+
+        const contexto: { [nome: string]: Conceito } = {};
+        for (let i = 0; i < cabecalho.parametros.length; i++) {
+            contexto[cabecalho.parametros[i].nome] = await this.vincularArgumento(candidato.argumentos[i], cabecalho.parametros[i].nome);
+        }
+
+        if (this.chamadasAninhadas >= this.limiteChamadasAninhadas) {
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `Limite de ${this.limiteChamadasAninhadas} chamadas aninhadas atingido. Verifique se a rotina "${cabecalho.texto}" chama a si mesma sem parar.`,
+                linha
+            );
+        }
+
+        this.chamadasAninhadas++;
+        this.pilhaEscoposExecucao.empilhar({
+            declaracoes: cabecalho.rotina.corpo,
+            declaracaoAtual: 0,
+            espacoVariaveis: new EspacoVariaveis(),
+            contexto,
+            finalizado: false,
+            tipo: 'funcao',
+            emLacoRepeticao: false
+        });
+
+        try {
+            const resultado = await this.executarUltimoEscopo();
+            if (resultado instanceof SinalDiga) return resultado.valor;
+            return cabecalho.rotina.eFuncao ? false : null; // Funções sem "Diga" decidem "não".
+        } finally {
+            this.chamadasAninhadas--;
+        }
     }
 
     async visitarDeclaracaoSe(declaracao: Se): Promise<any> {
@@ -469,6 +634,11 @@ export class Interpretador implements VisitanteComumInterface {
 
                     if (sinal instanceof SinalRetorne) break;
 
+                    if (sinal instanceof SinalDiga) {
+                        retornoExecucao = sinal;
+                        break;
+                    }
+
                     throw sinal;
                 }
             }
@@ -497,6 +667,7 @@ export class Interpretador implements VisitanteComumInterface {
     async interpretar(declaracoes: Declaracao[]): Promise<any> {
         this.erros = [];
         this.repeticoesExecutadas = 0;
+        this.chamadasAninhadas = 0;
 
         // Tipos podem ser usados antes de serem definidos, como em uma conversa
         // em que um termo é explicado depois de mencionado. Por isso todos os

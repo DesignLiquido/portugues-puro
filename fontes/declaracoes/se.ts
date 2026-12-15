@@ -1,4 +1,4 @@
-import { Condicao } from "../construtos/condicao";
+import { Construto } from "../construtos/construto";
 import { VisitanteComumInterface } from "../interfaces/visitante-comum-interface";
 import { Declaracao } from "./declaracao";
 
@@ -15,10 +15,11 @@ import { Declaracao } from "./declaracao";
  * não pode conter outra condição.
  */
 export class Se extends Declaracao {
-    condicao: Condicao;
+    /** Uma comparação (`Condicao`) ou uma função usada como condição (`ChamadaDecisor`). */
+    condicao: Construto;
     corpo: Declaracao[];
 
-    constructor(linha: number, condicao: Condicao, corpo: Declaracao[]) {
+    constructor(linha: number, condicao: Construto, corpo: Declaracao[]) {
         super(linha);
         this.condicao = condicao;
         this.corpo = corpo;

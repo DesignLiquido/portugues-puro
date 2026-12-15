@@ -190,14 +190,18 @@ export class PilhaEscoposExecucao {
     }
 
     /**
-     * Procura um conceito pelo nome, do escopo mais interno para o mais externo.
+     * Procura um conceito pelo nome: primeiro no escopo atual, depois nos
+     * escopos do programa principal. Escopos de outras rotinas em execução
+     * não são consultados, então uma rotina não enxerga os conceitos de quem a chamou,
+     * a não ser os que recebe como parâmetros.
      * @returns O conceito, ou `undefined` se ele ainda não existir.
      */
     obterConceitoEmContexto(nome: string): Conceito | undefined {
-        for (let i = 1; i <= this.pilha.length; i++) {
-            const contexto = this.pilha[this.pilha.length - i].contexto;
-            if (contexto.hasOwnProperty(nome)) {
-                return contexto[nome];
+        for (let i = this.pilha.length - 1; i >= 0; i--) {
+            const escopo = this.pilha[i];
+            if (i < this.pilha.length - 1 && escopo.tipo === 'funcao') continue;
+            if (escopo.contexto.hasOwnProperty(nome)) {
+                return escopo.contexto[nome];
             }
         }
 

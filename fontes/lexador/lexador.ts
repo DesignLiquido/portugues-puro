@@ -106,7 +106,7 @@ export class Lexador {
         const texto: string = this.codigo[this.linha].substring(this.inicioSimbolo, this.atual);
         // O lexema é sempre texto. Para textos literais, é o conteúdo sem as aspas.
         const lexema = typeof literal === 'string' ? literal : texto;
-        this.simbolos.push(new Simbolo(tipo, lexema, literal, this.linha + 1));
+        this.simbolos.push(new Simbolo(tipo, lexema, literal, this.linha + 1, this.inicioSimbolo));
     }
 
     /**
@@ -259,6 +259,9 @@ export class Lexador {
                 break;
             case ',':
                 this.adicionarSímboloDeUmCaractere(tiposDeSimbolos.VÍRGULA);
+                break;
+            case ':':
+                this.adicionarSímboloDeUmCaractere(tiposDeSimbolos.DOIS_PONTOS);
                 break;
             case ';':
                 this.adicionarSímboloDeUmCaractere(tiposDeSimbolos.PONTO_E_VÍRGULA);

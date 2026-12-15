@@ -34,7 +34,7 @@ export const palavrasReservadas = {
   ESCREVA: tiposDeSimbolos.ESCREVA,
   MULTIPLIQUE: tiposDeSimbolos.MULTIPLIQUE,
   SUBTRAIA: tiposDeSimbolos.SUBTRAIA,
-  DIGA: tiposDeSimbolos.VERBOS,
+  DIGA: tiposDeSimbolos.DIGA,
   É: tiposDeSimbolos.VERBOS,
   ESTÁ: tiposDeSimbolos.VERBOS,
   ESTÃO: tiposDeSimbolos.VERBOS,

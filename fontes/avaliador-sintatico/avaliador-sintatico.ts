@@ -1,5 +1,6 @@
 import { AcessoPossessivo } from "../construtos/acesso-possessivo";
 import { Binario, OperadorAritmetico } from "../construtos/binario";
+import { ChamadaDecisor } from "../construtos/chamada-decisor";
 import { Condicao, OperadorCondicao } from "../construtos/condicao";
 import { Construto } from "../construtos/construto";
 import { Literal } from "../construtos/literal";
@@ -7,12 +8,15 @@ import { ReferenciaContexto } from "../construtos/referencia-contexto";
 import { Unario } from "../construtos/unario";
 import { Atribua } from "../declaracoes/atribua";
 import { Axioma } from "../declaracoes/axioma";
+import { CandidatoChamada, Chamada } from "../declaracoes/chamada";
 import { Itere, Pare, Reitere, Retorne } from "../declaracoes/controle-fluxo";
 import { Converta } from "../declaracoes/converta";
 import { Declaracao } from "../declaracoes/declaracao";
+import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
 import { CampoEstrutura, Estrutura } from "../declaracoes/estrutura";
 import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
+import { Cabecalho, DefinicaoRotina, ParametroRotina, UnidadeCabecalho } from "../declaracoes/rotina";
 import { Se } from "../declaracoes/se";
 import { Simbolo } from "../simbolo";
 import { ErroAvaliadorSintatico } from "./erro-avaliador-sintatico";
@@ -60,8 +64,45 @@ const declaracoesPermitidasEmCondicao = [
     tiposDeSimbolos.ESCREVA,
     tiposDeSimbolos.PARE,
     tiposDeSimbolos.REITERE,
-    tiposDeSimbolos.RETORNE
+    tiposDeSimbolos.RETORNE,
+    tiposDeSimbolos.DIGA,
+    tiposDeSimbolos.IDENTIFICADOR // Chamadas de rotinas.
 ];
+
+/** Palavras que iniciam um cabeçalho de rotina, antes de "para que se". */
+const iniciosDeCabecalho = ['rotina', 'função', 'procedimento'];
+
+/**
+ * Contrações e as palavras que elas juntam. Em chamadas, "da segunda caixa"
+ * corresponde a "de uma segunda caixa" no cabeçalho, e "ao número" a "para um número".
+ */
+const contracoes: { [contracao: string]: [string, string] } = {
+    ao: ['a', 'o'], 'à': ['a', 'a'], aos: ['a', 'os'], 'às': ['a', 'as'],
+    do: ['de', 'o'], da: ['de', 'a'], dos: ['de', 'os'], das: ['de', 'as'],
+    no: ['em', 'o'], na: ['em', 'a'], nos: ['em', 'os'], nas: ['em', 'as'],
+    pelo: ['por', 'o'], pela: ['por', 'a'], pelos: ['por', 'os'], pelas: ['por', 'as'],
+    dum: ['de', 'um'], duma: ['de', 'uma'], num: ['em', 'um'], numa: ['em', 'uma'],
+};
+
+/**
+ * Formas verbais equivalentes entre cabeçalhos e chamadas:
+ * o cabeçalho diz "uma caixa É larga", e a condição diz "Se a caixa FOR larga".
+ */
+const formasVerbais: { [forma: string]: string } = {
+    'é': 'é', 'for': 'é',
+    'está': 'está', 'estiver': 'está',
+    'são': 'são', 'forem': 'são',
+    'estão': 'estão', 'estiverem': 'estão',
+};
+
+function normalizarPalavra(lexema: string): string {
+    return formasVerbais[lexema] ?? lexema;
+}
+
+/** "para o" pode ser escrito "ao", então "para" no cabeçalho aceita a preposição "a" das contrações. */
+function preposicoesEquivalentes(doCabecalho: string, daContracao: string): boolean {
+    return doCabecalho === daContracao || (doCabecalho === 'para' && daContracao === 'a');
+}
 
 export class AvaliadorSintatico {
     simbolos: Simbolo[];
@@ -70,6 +111,18 @@ export class AvaliadorSintatico {
     atual: number;
     /** O tipo do símbolo que encerrou a última declaração: PONTO ou PONTO_E_VÍRGULA. */
     private ultimoTerminador: string | undefined;
+    /** Cabeçalhos de todas as rotinas do programa, coletados antes da análise. */
+    private cabecalhos: Cabecalho[] = [];
+    /** Rotinas pelo índice do símbolo em que começam. */
+    private rotinasPorInicio: Map<number, DefinicaoRotina> = new Map();
+    /** A rotina cujo corpo está sendo analisado, se houver. */
+    private rotinaAtual: DefinicaoRotina | null = null;
+    /**
+     * Palavras que encerram nomes enquanto um argumento de chamada é lido.
+     * Em "Pinte a espiral regressivamente.", com o cabeçalho
+     * "pinte uma espiral regressivamente", o nome do argumento é só "espiral".
+     */
+    private palavrasDeParada: Set<string> = new Set();
 
     constructor() {
         this.erros = [];
@@ -197,6 +250,7 @@ export class AvaliadorSintatico {
         while (this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR)) {
             if (pararEmConjuncao && this.simboloAtualEConjuncaoSeparadora()) break;
             if (this.operadorAritmeticoAtual()) break;
+            if (palavras.length > 0 && this.palavrasDeParada.has(this.lexemaAtual())) break;
             palavras.push(this.avancarEDevolverAnterior());
         }
 
@@ -615,7 +669,10 @@ export class AvaliadorSintatico {
      *   o texto estiver em branco           o texto estiver vazio
      *   a caixa for inexistente             o sinalizador estiver ativo
      */
-    private condicao(): Condicao {
+    private condicao(): Construto {
+        const decisor = this.tentarDecisor();
+        if (decisor) return decisor;
+
         const linha = this.simboloAtual()?.linha;
         const esquerda = this.valorCondicao();
 
@@ -718,6 +775,9 @@ export class AvaliadorSintatico {
 
     private declaracaoControleFluxo(): Declaracao {
         const simbolo = this.avancarEDevolverAnterior();
+        if (simbolo.tipo === tiposDeSimbolos.RETORNE && this.rotinaAtual?.eFuncao) {
+            throw this.erro(simbolo, `Funções terminam com "Diga sim." ou "Diga não.", e não com "Retorne".`);
+        }
         this.consumirFimDeDeclaracao();
 
         switch (simbolo.tipo) {
@@ -732,7 +792,349 @@ export class AvaliadorSintatico {
         }
     }
 
+    // ----------------------------------------------------------------------
+    // Rotinas
+    // ----------------------------------------------------------------------
+
+    private lexemaEm(indice: number): string {
+        return (this.simbolos[indice]?.lexema ?? '').toLowerCase();
+    }
+
+    /**
+     * Verifica se um cabeçalho de rotina começa no índice: "Rotina para que se",
+     * "Função para que se", "Procedimento para que se" ou "Para que se",
+     * sempre no início da linha.
+     * @returns A quantidade de símbolos antes do verbo, ou 0 se não for um cabeçalho.
+     */
+    private tamanhoInicioCabecalho(indice: number): number {
+        const simbolo = this.simbolos[indice];
+        if (!simbolo || simbolo.coluna !== 0) return 0;
+
+        if (iniciosDeCabecalho.includes(this.lexemaEm(indice)) &&
+            this.lexemaEm(indice + 1) === 'para' && this.lexemaEm(indice + 2) === 'que' && this.lexemaEm(indice + 3) === 'se') {
+            return 4;
+        }
+
+        if (this.lexemaEm(indice) === 'para' && this.lexemaEm(indice + 1) === 'que' && this.lexemaEm(indice + 2) === 'se') {
+            return 3;
+        }
+
+        return 0;
+    }
+
+    /** Funções começam com "... para que se determine se". */
+    private cabecalhoEFuncao(indice: number): boolean {
+        const tamanho = this.tamanhoInicioCabecalho(indice);
+        return this.lexemaEm(indice + tamanho) === 'determine' && this.lexemaEm(indice + tamanho + 1) === 'se';
+    }
+
+    /**
+     * Lê um cabeçalho, do início ("Rotina") até ":" ou ";".
+     * Parâmetros são introduzidos por artigos indefinidos ("um número");
+     * todo o resto são palavras fixas que a chamada precisa repetir.
+     */
+    private cabecalho(rotina: DefinicaoRotina): { cabecalho: Cabecalho, terminador: string } {
+        const inicio = this.atual;
+        this.atual += this.tamanhoInicioCabecalho(this.atual);
+        if (rotina.eFuncao) this.atual += 2; // "determine se"
+
+        const unidades: UnidadeCabecalho[] = [];
+        const parametros: ParametroRotina[] = [];
+        while (!this.verificarTipoSimboloAtualEUmDe([tiposDeSimbolos.DOIS_PONTOS, tiposDeSimbolos.PONTO_E_VÍRGULA])) {
+            const simbolo = this.simboloAtual();
+            if (simbolo === undefined || simbolo.tipo === tiposDeSimbolos.PONTO) {
+                throw this.erro(
+                    this.simbolos[inicio],
+                    `Esperado ":" no final do cabeçalho da rotina (ou ";" antes de um cabeçalho alternativo).`
+                );
+            }
+
+            const seguinte = this.simboloSeguinte();
+            if (simbolo.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS && seguinte?.tipo === tiposDeSimbolos.IDENTIFICADOR) {
+                this.avancarEDevolverAnterior();
+                const nome = this.juntarNome(this.nomeParametro());
+                if (parametros.some(p => p.nome === nome)) {
+                    throw this.erro(simbolo, `O cabeçalho tem dois parâmetros chamados "${nome}". Use, por exemplo, "um ${nome}" e "um segundo ${nome}".`);
+                }
+                const parametro = { nome, tipo: nome };
+                parametros.push(parametro);
+                unidades.push({ tipo: 'parametro', parametro });
+                continue;
+            }
+
+            unidades.push({ tipo: 'palavra', lexema: this.avancarEDevolverAnterior().lexema.toLowerCase() });
+        }
+
+        if (unidades.length === 0 || (!rotina.eFuncao && unidades[0].tipo !== 'palavra')) {
+            throw this.erro(this.simbolos[inicio], `O cabeçalho da rotina precisa de um verbo depois de "para que se".`);
+        }
+
+        const texto = this.simbolos.slice(inicio, this.atual).map(s => s.lexema).join(' ');
+        const terminador = this.avancarEDevolverAnterior().tipo;
+        return { cabecalho: { rotina, unidades, parametros, texto }, terminador };
+    }
+
+    /**
+     * O nome de um parâmetro de cabeçalho. Termina antes de uma palavra seguida
+     * de outro parâmetro: em "um byte de uma string", o parâmetro é "byte",
+     * e "de" é uma palavra fixa. Já em "uma caixa de texto", o nome é "caixa de texto".
+     */
+    private nomeParametro(): Simbolo[] {
+        const palavras: Simbolo[] = [];
+        while (this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR)) {
+            if (palavras.length > 0 && this.simboloSeguinte()?.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS) break;
+            if (this.simboloAtualEConjuncaoSeparadora()) break;
+            palavras.push(this.avancarEDevolverAnterior());
+        }
+
+        if (palavras.length === 0) {
+            throw this.erro(this.simboloAtual(), `Esperado o nome do parâmetro.`);
+        }
+
+        return palavras;
+    }
+
+    /**
+     * Primeira passagem: coleta os cabeçalhos de todas as rotinas, para que
+     * chamadas possam aparecer antes das definições.
+     */
+    private coletarRotinas(): void {
+        this.cabecalhos = [];
+        this.rotinasPorInicio = new Map();
+
+        let indice = 0;
+        while (indice < this.simbolos.length) {
+            if (!this.tamanhoInicioCabecalho(indice)) {
+                indice++;
+                continue;
+            }
+
+            const rotina = new DefinicaoRotina(this.simbolos[indice].linha, this.cabecalhoEFuncao(indice));
+            this.atual = indice;
+            while (true) {
+                const { cabecalho, terminador } = this.cabecalho(rotina);
+                rotina.cabecalhos.push(cabecalho);
+                if (terminador === tiposDeSimbolos.DOIS_PONTOS) break;
+                if (!this.tamanhoInicioCabecalho(this.atual)) {
+                    throw this.erro(this.simboloAtual(), `Esperado outro cabeçalho ("Rotina para que se ...") após ";".`);
+                }
+            }
+
+            rotina.fimCabecalhos = this.atual;
+            this.cabecalhos.push(...rotina.cabecalhos);
+            this.rotinasPorInicio.set(indice, rotina);
+            indice = this.atual;
+        }
+
+        this.atual = 0;
+    }
+
+    /**
+     * Uma definição de rotina: cabeçalhos e o corpo indentado logo abaixo.
+     */
+    private declaracaoRotina(): DefinicaoRotina {
+        const inicio = this.simboloAtual();
+        if (this.rotinaAtual) {
+            throw this.erro(inicio, `Rotinas não podem ser definidas dentro de outras rotinas.`);
+        }
+
+        const rotina = this.rotinasPorInicio.get(this.atual);
+        this.atual = rotina.fimCabecalhos;
+        this.rotinaAtual = rotina;
+        try {
+            while (this.simboloAtual() !== undefined && this.simboloAtual().coluna > 0) {
+                const simbolo = this.simboloAtual();
+                if (simbolo.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS) {
+                    throw this.erro(simbolo, `Definições de tipos não podem ficar dentro de rotinas.`);
+                }
+                rotina.corpo.push(this.resolverDeclaracao());
+            }
+        } finally {
+            this.rotinaAtual = null;
+        }
+
+        if (rotina.corpo.length === 0) {
+            throw this.erro(inicio, `A rotina "${rotina.cabecalhos[0].texto}" não tem corpo. As declarações do corpo devem ficar nas linhas seguintes, indentadas.`);
+        }
+
+        return rotina;
+    }
+
+    /**
+     * Tenta ler, a partir de `inicio`, uma frase que corresponda ao cabeçalho.
+     * Não registra erros: se a frase não corresponder, devolve `undefined`.
+     * @param permitirNegacao Em condições, aceita "não" antes de um verbo: "Se a caixa NÃO estiver dentro da segunda caixa".
+     * @param eFim Verifica o símbolo que deve vir logo depois da frase.
+     */
+    private casarCabecalho(
+        cabecalho: Cabecalho,
+        inicio: number,
+        permitirNegacao: boolean,
+        eFim: (simbolo: Simbolo | undefined) => boolean
+    ): { argumentos: Construto[], negada: boolean, fim: number } | undefined {
+        const quantidadeErros = this.erros.length;
+        this.atual = inicio;
+        try {
+            const argumentos: Construto[] = [];
+            let negada = false;
+            let artigoPendente: Simbolo | null = null;
+            const unidades = cabecalho.unidades;
+
+            for (let i = 0; i < unidades.length; i++) {
+                const unidade = unidades[i];
+                const proxima = unidades[i + 1];
+
+                if (unidade.tipo === 'parametro') {
+                    this.palavrasDeParada = new Set();
+                    if (proxima?.tipo === 'palavra') {
+                        this.palavrasDeParada.add(proxima.lexema);
+                        for (const [contracao, [preposicao]] of Object.entries(contracoes)) {
+                            if (preposicoesEquivalentes(proxima.lexema, preposicao)) this.palavrasDeParada.add(contracao);
+                        }
+                    }
+
+                    const mensagem = `Esperado um valor para "${unidade.parametro.nome}".`;
+                    if (artigoPendente) {
+                        argumentos.push(this.continuarExpressao(this.restoReferencia(artigoPendente, true), mensagem, true));
+                        artigoPendente = null;
+                    } else {
+                        if (!this.simboloAtualIniciaValor()) return undefined;
+                        argumentos.push(this.expressao(mensagem, true));
+                    }
+                    this.palavrasDeParada = new Set();
+                    continue;
+                }
+
+                if (artigoPendente) return undefined;
+
+                if (permitirNegacao && !negada && this.lexemaAtual() === 'não' && unidade.lexema in formasVerbais) {
+                    this.avancarEDevolverAnterior();
+                    negada = true;
+                }
+
+                const lexema = this.lexemaAtual();
+                if (lexema !== '' && normalizarPalavra(lexema) === normalizarPalavra(unidade.lexema)) {
+                    this.avancarEDevolverAnterior();
+                    continue;
+                }
+
+                const partes = contracoes[lexema];
+                if (partes && preposicoesEquivalentes(unidade.lexema, partes[0])) {
+                    if (proxima?.tipo === 'palavra' && proxima.lexema === partes[1]) {
+                        this.avancarEDevolverAnterior();
+                        i++; // A contração cobre a preposição e o artigo do cabeçalho.
+                        continue;
+                    }
+
+                    if (proxima?.tipo === 'parametro') {
+                        artigoPendente = this.avancarEDevolverAnterior(); // Será o artigo do próximo argumento.
+                        continue;
+                    }
+                }
+
+                return undefined;
+            }
+
+            if (artigoPendente || !eFim(this.simboloAtual())) return undefined;
+            return { argumentos, negada, fim: this.atual };
+        } catch (erro) {
+            if (erro instanceof ErroAvaliadorSintatico) return undefined;
+            throw erro;
+        } finally {
+            this.erros.length = quantidadeErros;
+            this.palavrasDeParada = new Set();
+        }
+    }
+
+    /**
+     * Procura as rotinas cujo cabeçalho corresponde à frase que começa no símbolo atual.
+     * Todas as rotinas que correspondem são candidatas; a escolha final é feita na execução.
+     */
+    private procurarRotinas(
+        funcoes: boolean,
+        permitirNegacao: boolean,
+        eFim: (simbolo: Simbolo | undefined) => boolean
+    ): { candidatos: CandidatoChamada[], negada: boolean } | undefined {
+        const inicio = this.atual;
+        const candidatos: CandidatoChamada[] = [];
+        let fim = -1;
+        let negada = false;
+
+        for (const cabecalho of this.cabecalhos) {
+            if (cabecalho.rotina.eFuncao !== funcoes) continue;
+            const primeira = cabecalho.unidades[0];
+            if (!funcoes && (primeira.tipo !== 'palavra' || primeira.lexema !== this.lexemaEm(inicio))) continue;
+
+            const resultado = this.casarCabecalho(cabecalho, inicio, permitirNegacao, eFim);
+            if (!resultado || (fim !== -1 && resultado.fim !== fim)) continue;
+
+            if (candidatos.length === 0) negada = resultado.negada;
+            candidatos.push({ cabecalho, argumentos: resultado.argumentos });
+            fim = resultado.fim;
+        }
+
+        this.atual = candidatos.length > 0 ? fim : inicio;
+        return candidatos.length > 0 ? { candidatos, negada } : undefined;
+    }
+
+    /** Uma chamada de rotina usada como declaração: "Delimite o número para 1 e a contagem." */
+    private tentarChamada(): Chamada | undefined {
+        const linha = this.simboloAtual().linha;
+        const encontradas = this.procurarRotinas(false, false, simbolo =>
+            simbolo?.tipo === tiposDeSimbolos.PONTO || simbolo?.tipo === tiposDeSimbolos.PONTO_E_VÍRGULA
+        );
+        if (!encontradas) return undefined;
+
+        this.consumirFimDeDeclaracao();
+        return new Chamada(linha, encontradas.candidatos);
+    }
+
+    /** Uma função usada como condição: "Se a caixa estiver dentro da segunda caixa,". */
+    private tentarDecisor(): ChamadaDecisor | undefined {
+        const linha = this.simboloAtual()?.linha;
+        const encontradas = this.procurarRotinas(true, true, simbolo => simbolo?.tipo === tiposDeSimbolos.VÍRGULA);
+        if (!encontradas) return undefined;
+
+        return new ChamadaDecisor(linha, encontradas.candidatos, encontradas.negada);
+    }
+
+    /** "Diga sim." ou "Diga não.", somente dentro de funções. */
+    private declaracaoDiga(): Diga {
+        const simbolo = this.avancarEDevolverAnterior();
+        if (!this.rotinaAtual?.eFuncao) {
+            throw this.erro(simbolo, `"Diga" só pode ser usado dentro de uma função ("Função para que se determine se ...").`);
+        }
+
+        if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.LÓGICOS)) {
+            throw this.erro(this.simboloAtual(), `Esperado "sim" ou "não" após "Diga".`);
+        }
+
+        const valor = this.avancarEDevolverAnterior().lexema.toLowerCase() === 'sim';
+        this.consumirFimDeDeclaracao();
+        return new Diga(simbolo.linha, valor);
+    }
+
+    private textoAteOFimDaDeclaracao(): string {
+        const lexemas: string[] = [];
+        for (let i = this.atual; i < this.simbolos.length; i++) {
+            const tipo = this.simbolos[i].tipo;
+            if (tipo === tiposDeSimbolos.PONTO || tipo === tiposDeSimbolos.PONTO_E_VÍRGULA) break;
+            lexemas.push(this.simbolos[i].lexema);
+        }
+        return lexemas.join(' ');
+    }
+
     private resolverDeclaracao(): Declaracao {
+        if (this.tamanhoInicioCabecalho(this.atual)) {
+            return this.declaracaoRotina();
+        }
+
+        const verbo = this.lexemaEm(this.atual);
+        if (this.cabecalhos.some(c => !c.rotina.eFuncao && c.unidades[0].tipo === 'palavra' && c.unidades[0].lexema === verbo)) {
+            const chamada = this.tentarChamada();
+            if (chamada) return chamada;
+        }
+
         switch (this.simbolos[this.atual].tipo) {
             case tiposDeSimbolos.ATRIBUA:
                 return this.declaracaoAtribua();
@@ -754,6 +1156,15 @@ export class AvaliadorSintatico {
             case tiposDeSimbolos.PARE:
             case tiposDeSimbolos.RETORNE:
                 return this.declaracaoControleFluxo();
+            case tiposDeSimbolos.DIGA:
+                return this.declaracaoDiga();
+            case tiposDeSimbolos.IDENTIFICADOR:
+                throw this.erro(
+                    this.simbolos[this.atual],
+                    `Declaração não reconhecida iniciada por "${this.simbolos[this.atual].lexema}": ` +
+                    `nenhuma rotina corresponde a "${this.textoAteOFimDaDeclaracao()}". ` +
+                    `Para criar uma, use "Rotina para que se ${verbo} ...:".`
+                );
             default:
                 throw this.erro(this.simbolos[this.atual], `Declaração não reconhecida iniciada por "${this.simbolos[this.atual].lexema}".`);
         }
@@ -769,7 +1180,11 @@ export class AvaliadorSintatico {
         this.atual = 0;
 
         this.simbolos = simbolos || [];
+        this.rotinaAtual = null;
+        this.palavrasDeParada = new Set();
         let declaracoes: Declaracao[] = [];
+
+        this.coletarRotinas();
 
         while (this.atual < this.simbolos.length) {
             declaracoes.push(this.resolverDeclaracao());

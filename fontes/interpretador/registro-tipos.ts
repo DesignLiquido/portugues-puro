@@ -14,6 +14,21 @@ export interface DefinicaoTipo {
 const PROFUNDIDADE_MAXIMA = 32;
 
 /**
+ * Propriedade que guarda o nome do tipo de um valor de estrutura.
+ * Por ser um símbolo, não aparece ao escrever a estrutura nem ao percorrer seus campos.
+ * É usada para escolher entre rotinas com o mesmo cabeçalho e tipos diferentes.
+ */
+export const TIPO_ESTRUTURA = Symbol('tipo da estrutura');
+
+/**
+ * Palavras que distinguem conceitos do mesmo tipo e não fazem parte do nome do tipo:
+ * "um segundo número" e "um outro número" são números.
+ */
+const distintivos = new Set([
+    'segundo', 'segunda', 'terceiro', 'terceira', 'quarto', 'quarta', 'quinto', 'quinta', 'outro', 'outra'
+]);
+
+/**
  * Guarda os tipos conhecidos pelo interpretador: os primitivos e os
  * definidos pelo programa por meio de axiomas e estruturas.
  */
@@ -49,6 +64,7 @@ export class RegistroTipos {
      */
     resolverPorPrefixo(nome: string): DefinicaoTipo | undefined {
         const palavras = nome.toLowerCase().split(/\s+/).filter(p => p.length > 0);
+        while (palavras.length > 1 && distintivos.has(palavras[0])) palavras.shift();
         for (let tamanho = palavras.length; tamanho > 0; tamanho--) {
             const candidato = palavras.slice(0, tamanho).join(' ');
             const definicao = this.obter(candidato);
@@ -77,17 +93,54 @@ export class RegistroTipos {
         if (!definicao) return undefined;
 
         if (definicao.campos) {
-            const valor: { [campo: string]: any } = {};
+            const valor: any = {};
             for (const campo of definicao.campos) {
                 valor[campo.nome] = this.valorPadraoCampo(campo, profundidade + 1);
             }
 
+            valor[TIPO_ESTRUTURA] = definicao.nome;
             return valor;
         }
 
         if (definicao.valorPadrao) return definicao.valorPadrao();
-        if (definicao.base) return this.valorPadrao(definicao.base, profundidade + 1);
+        if (definicao.base) {
+            const valor = this.valorPadrao(definicao.base, profundidade + 1);
+            // "Uma caixa grande é uma caixa.": o valor é uma caixa grande, não só uma caixa.
+            if (valor !== null && typeof valor === 'object' && valor[TIPO_ESTRUTURA]) {
+                valor[TIPO_ESTRUTURA] = definicao.nome;
+            }
+            return valor;
+        }
+
         return undefined;
+    }
+
+    /**
+     * O tipo de onde um tipo deriva, em última instância: um primitivo ou uma estrutura.
+     * "Uma contagem é um número." -> a raiz de "contagem" é "número".
+     */
+    raiz(nomeTipo: string): DefinicaoTipo | undefined {
+        let definicao = this.obter(nomeTipo);
+        for (let i = 0; definicao && i < PROFUNDIDADE_MAXIMA; i++) {
+            if (definicao.campos || definicao.valorPadrao || !definicao.base) return definicao;
+            definicao = this.obter(definicao.base);
+        }
+
+        return undefined;
+    }
+
+    /**
+     * Verifica se um tipo é igual a outro ou deriva dele.
+     * "Uma caixa grande é uma caixa." -> "caixa grande" deriva de "caixa".
+     */
+    derivaDe(nomeTipo: string, ancestral: string): boolean {
+        let definicao = this.obter(nomeTipo);
+        for (let i = 0; definicao && i < PROFUNDIDADE_MAXIMA; i++) {
+            if (definicao.nome.toLowerCase() === ancestral.toLowerCase()) return true;
+            definicao = definicao.base ? this.obter(definicao.base) : undefined;
+        }
+
+        return false;
     }
 
     private valorPadraoCampo(campo: CampoEstrutura, profundidade: number): any {

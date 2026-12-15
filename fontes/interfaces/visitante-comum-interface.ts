@@ -1,15 +1,19 @@
 import { AcessoPossessivo } from "../construtos/acesso-possessivo";
 import { Binario } from "../construtos/binario";
+import { ChamadaDecisor } from "../construtos/chamada-decisor";
 import { Condicao } from "../construtos/condicao";
 import { Literal } from "../construtos/literal";
 import { ReferenciaContexto } from "../construtos/referencia-contexto";
 import { Unario } from "../construtos/unario";
 import { Atribua } from "../declaracoes/atribua";
 import { Axioma } from "../declaracoes/axioma";
+import { Chamada } from "../declaracoes/chamada";
 import { Itere, Pare, Reitere, Retorne } from "../declaracoes/controle-fluxo";
+import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
 import { Estrutura } from "../declaracoes/estrutura";
 import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
+import { DefinicaoRotina } from "../declaracoes/rotina";
 import { Se } from "../declaracoes/se";
 
 /**
@@ -19,6 +23,8 @@ import { Se } from "../declaracoes/se";
 export interface VisitanteComumInterface {
     visitarDeclaracaoAtribua(declaracao: Atribua): Promise<any>;
     visitarDeclaracaoAxioma(declaracao: Axioma): Promise<any>;
+    visitarDeclaracaoChamada(declaracao: Chamada): Promise<any>;
+    visitarDeclaracaoDiga(declaracao: Diga): Promise<any>;
     visitarDeclaracaoEscreva(declaracao: Escreva): Promise<any>;
     visitarDeclaracaoEstrutura(declaracao: Estrutura): Promise<any>;
     visitarDeclaracaoOperacaoAritmetica(declaracao: OperacaoAritmetica): Promise<any>;
@@ -26,9 +32,11 @@ export interface VisitanteComumInterface {
     visitarDeclaracaoPare(declaracao: Pare): Promise<any>;
     visitarDeclaracaoReitere(declaracao: Reitere): Promise<any>;
     visitarDeclaracaoRetorne(declaracao: Retorne): Promise<any>;
+    visitarDeclaracaoRotina(declaracao: DefinicaoRotina): Promise<any>;
     visitarDeclaracaoSe(declaracao: Se): Promise<any>;
     visitarExpressaoAcessoPossessivo(expressao: AcessoPossessivo): Promise<any>;
     visitarExpressaoBinario(expressao: Binario): Promise<any>;
+    visitarExpressaoChamadaDecisor(expressao: ChamadaDecisor): Promise<any>;
     visitarExpressaoCondicao(expressao: Condicao): Promise<any>;
     visitarExpressaoLiteral(expressao: Literal): Promise<any>;
     visitarExpressaoReferenciaContexto(expressao: ReferenciaContexto): Promise<any>;
