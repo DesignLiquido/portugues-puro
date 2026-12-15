@@ -570,13 +570,22 @@ export class AvaliadorSintatico {
 
         const palavras = this.nomeCompostoObrigatorio(`Esperado o nome do campo de estrutura.`, true);
 
+        let campo: CampoEstrutura = { nome: this.juntarNome(palavras), quantidade };
         if (this.simboloAtualEDenominado()) {
             const simboloDenominado = this.avancarEDevolverAnterior();
             const nome = this.nomeCompostoObrigatorio(`Esperado um nome após "${simboloDenominado.lexema}".`, true);
-            return { nome: this.juntarNome(nome), tipo: this.juntarNome(palavras), quantidade };
+            campo = { nome: this.juntarNome(nome), tipo: this.juntarNome(palavras), quantidade };
         }
 
-        return { nome: this.juntarNome(palavras), quantidade };
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.QUALIFICADOR)) {
+            const qualificador = this.avancarEDevolverAnterior();
+            if (!['referência', 'referencia'].includes(qualificador.literal)) {
+                throw this.erro(qualificador, `Qualificador ${qualificador.lexema} não é aceito em campos de estrutura. O único aceito é "(referência)".`);
+            }
+            campo.referencia = true;
+        }
+
+        return campo;
     }
 
     private declaracaoConverta(): Converta {

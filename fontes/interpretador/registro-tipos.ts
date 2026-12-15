@@ -143,7 +143,20 @@ export class RegistroTipos {
         return false;
     }
 
+    /**
+     * Os nomes dos campos marcados com "(referência)" na estrutura de um valor,
+     * identificada pelo nome do seu tipo.
+     */
+    camposReferencia(nomeTipo: string | undefined): Set<string> {
+        const raiz = nomeTipo ? this.raiz(nomeTipo) : undefined;
+        return new Set((raiz?.campos ?? []).filter(c => c.referencia).map(c => c.nome));
+    }
+
     private valorPadraoCampo(campo: CampoEstrutura, profundidade: number): any {
+        // Referências começam inexistentes. Por isso uma estrutura pode
+        // referenciar a si mesma: "um próximo nó (referência)".
+        if (campo.referencia) return undefined;
+
         const tipo = this.resolverPorPrefixo(campo.tipo ?? campo.nome);
         const valorUnitario = () => tipo ? this.valorPadrao(tipo.nome, profundidade) : undefined;
 

@@ -107,8 +107,10 @@ export class Interpretador implements VisitanteComumInterface {
         if (Array.isArray(valor)) return valor.map(item => this.clonarValor(item));
         if (valor !== null && typeof valor === 'object' && !(valor instanceof Date)) {
             const copia: { [chave: string]: any } = {};
+            const referencias = this.tipos.camposReferencia(valor[TIPO_ESTRUTURA]);
             for (const chave of Object.keys(valor)) {
-                copia[chave] = this.clonarValor(valor[chave]);
+                // Campos de referência apontam para a mesma estrutura na cópia.
+                copia[chave] = referencias.has(chave) ? valor[chave] : this.clonarValor(valor[chave]);
             }
             if (valor[TIPO_ESTRUTURA]) (copia as any)[TIPO_ESTRUTURA] = valor[TIPO_ESTRUTURA];
             return copia;
@@ -145,11 +147,20 @@ export class Interpretador implements VisitanteComumInterface {
      * Avalia o dono de um acesso possessivo, garantindo que ele seja uma estrutura
      * que possui o campo acessado.
      */
-    private async avaliarDonoDoCampo(expressao: AcessoPossessivo): Promise<{ [campo: string]: any }> {
+    private async avaliarDonoDoCampo(expressao: AcessoPossessivo): Promise<any> {
         const dono = await this.avaliar(expressao.dono);
         const nomeDono = this.nomeParaMensagem(expressao.dono);
 
-        if (dono === null || typeof dono !== 'object' || Array.isArray(dono)) {
+        if (dono === null || dono === undefined) {
+            throw new ErroEmTempoDeExecucao(
+                expressao.simbolosCampo[0],
+                `"${nomeDono}" é inexistente, então não possui o campo "${expressao.campo}". ` +
+                `Atribua uma estrutura a "${nomeDono}" antes de usá-lo.`,
+                expressao.linha
+            );
+        }
+
+        if (typeof dono !== 'object' || Array.isArray(dono)) {
             throw new ErroEmTempoDeExecucao(
                 expressao.simbolosCampo[0],
                 `"${nomeDono}" não é uma estrutura, então não possui o campo "${expressao.campo}".`,
@@ -186,8 +197,21 @@ export class Interpretador implements VisitanteComumInterface {
         throw new ErroEmTempoDeExecucao(undefined, 'Alvo de atribuição inválido.', linha);
     }
 
+    /**
+     * Verifica se o alvo é um campo marcado com "(referência)" na estrutura dona.
+     */
+    private async eCampoReferencia(alvo: Construto): Promise<boolean> {
+        if (!(alvo instanceof AcessoPossessivo)) return false;
+        const dono = await this.avaliarDonoDoCampo(alvo);
+        return this.tipos.camposReferencia(dono[TIPO_ESTRUTURA]).has(alvo.campo);
+    }
+
     async visitarDeclaracaoAtribua(declaracao: Atribua): Promise<any> {
-        const valorResolvido = this.clonarValor(await this.avaliar(declaracao.valor));
+        const valorAvaliado = await this.avaliar(declaracao.valor);
+        // Campos de referência guardam a própria estrutura; os demais alvos guardam uma cópia.
+        const valorResolvido = await this.eCampoReferencia(declaracao.conceitoAlvo)
+            ? valorAvaliado
+            : this.clonarValor(valorAvaliado);
         if (declaracao.nome) { // Se a declaração tiver um nome ao invés de um valor literal, 
             this.pilhaEscoposExecucao.atribuirVariavel(declaracao.nome, valorResolvido); // atribui o valor à variável.
             return valorResolvido;
@@ -484,12 +508,43 @@ export class Interpretador implements VisitanteComumInterface {
         return false;
     }
 
+    /**
+     * Igualdade estrutural: estruturas são iguais quando todos os seus campos são iguais.
+     * Campos de referência são iguais apenas se apontam para a mesma estrutura.
+     */
     private saoIguais(esquerda: any, direita: any): boolean {
-        if (esquerda !== null && direita !== null && typeof esquerda === 'object' && typeof direita === 'object') {
-            return JSON.stringify(esquerda) === JSON.stringify(direita);
+        if (esquerda === direita) return true;
+        if (esquerda === null || direita === null || typeof esquerda !== 'object' || typeof direita !== 'object') return false;
+
+        if (Array.isArray(esquerda) || Array.isArray(direita)) {
+            return Array.isArray(esquerda) && Array.isArray(direita) &&
+                esquerda.length === direita.length &&
+                esquerda.every((item, i) => this.saoIguais(item, direita[i]));
         }
 
-        return esquerda === direita;
+        const chaves = Object.keys(esquerda);
+        if (chaves.length !== Object.keys(direita).length) return false;
+
+        const referencias = this.tipos.camposReferencia(esquerda[TIPO_ESTRUTURA]);
+        return chaves.every(chave =>
+            Object.prototype.hasOwnProperty.call(direita, chave) &&
+            (referencias.has(chave) ? esquerda[chave] === direita[chave] : this.saoIguais(esquerda[chave], direita[chave]))
+        );
+    }
+
+    /**
+     * Texto de uma estrutura. Campos de referência aparecem como
+     * "(referência a <tipo>)", o que evita repetições sem fim quando
+     * estruturas apontam umas para as outras. Campos inexistentes aparecem como null.
+     */
+    private estruturaParaTexto(estrutura: any): string {
+        const tipos = this.tipos;
+        return JSON.stringify(estrutura, function (this: any, chave: string, valor: any) {
+            if (chave !== '' && tipos.camposReferencia(this?.[TIPO_ESTRUTURA]).has(chave) && valor !== null && typeof valor === 'object') {
+                return `(referência a ${valor[TIPO_ESTRUTURA] ?? 'estrutura'})`;
+            }
+            return valor === undefined ? null : valor;
+        });
     }
 
     async visitarExpressaoCondicao(expressao: Condicao): Promise<boolean> {
@@ -562,7 +617,7 @@ export class Interpretador implements VisitanteComumInterface {
         }
 
         if (Array.isArray(objeto)) return objeto;
-        if (typeof objeto === 'object') return JSON.stringify(objeto);
+        if (typeof objeto === 'object') return this.estruturaParaTexto(objeto);
 
         return objeto.toString();
     }

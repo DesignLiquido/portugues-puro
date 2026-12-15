@@ -503,6 +503,140 @@ describe('Rotinas', () => {
         });
     });
 
+    describe('Campos de referência', () => {
+        it('"(referência)" marca o campo', () => {
+            const [estrutura] = analisar([
+                'Uma pessoa é uma estrutura com',
+                '  um nome,',
+                '  uma pessoa denominada cônjuge (referência) e',
+                '  um próximo nó (Referência).'
+            ]);
+            expect(estrutura.campos).toEqual([
+                { nome: 'nome' },
+                { nome: 'cônjuge', tipo: 'pessoa', referencia: true },
+                { nome: 'próximo nó', referencia: true },
+            ]);
+        });
+
+        it('Outros qualificadores em campos geram erro', () => {
+            expect(erroSintatico(['Uma pessoa é uma estrutura com um nome (alto).'])).toMatch(
+                /O único aceito é "\(referência\)"/
+            );
+        });
+
+        it('Referências começam inexistentes, e uma estrutura pode referenciar a si mesma', async () => {
+            const saidas = await executar([
+                'Um nó é uma estrutura com um valor e um próximo nó (referência).',
+                'Um valor é um número.',
+                'Escreva o nó.',
+                'Se o próximo nó deste nó for inexistente, escreva "vazio".',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"valor":0,"próximo nó":null}', 'vazio']);
+        });
+
+        it('Atribuir a uma referência guarda a própria estrutura, não uma cópia', async () => {
+            const saidas = await executar([
+                'Um nó é uma estrutura com um valor e um próximo nó (referência).',
+                'Um valor é um número.',
+                'Atribua o segundo nó ao próximo nó deste nó.',
+                'Atribua 20 ao valor deste segundo nó.',
+                'Escreva o valor deste próximo nó deste nó.',
+                'Atribua 30 ao valor deste próximo nó deste nó.',
+                'Escreva o valor deste segundo nó.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['20', '30']);
+        });
+
+        it('Campos que não são referências continuam guardando cópias', async () => {
+            const saidas = await executar([
+                'Um nó é uma estrutura com um valor.',
+                'Uma caixa é uma estrutura com um nó.',
+                'Um valor é um número.',
+                'Atribua o segundo nó ao nó desta caixa.',
+                'Atribua 20 ao valor deste segundo nó.',
+                'Escreva o valor deste nó desta caixa.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['0']);
+        });
+
+        it('Copiar a estrutura dona copia a referência, e não a estrutura referenciada', async () => {
+            const saidas = await executar([
+                'Um nó é uma estrutura com um valor e um próximo nó (referência).',
+                'Um valor é um número.',
+                'Atribua o segundo nó ao próximo nó deste nó.',
+                'Atribua o nó para uma cópia.',
+                'Atribua 9 ao valor deste segundo nó.',
+                'Escreva o valor deste próximo nó desta cópia.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['9']);
+        });
+
+        it('Lista encadeada percorrida por uma rotina', async () => {
+            const saidas = await executar([
+                'Um nó é uma estrutura com um valor e um próximo nó (referência).',
+                'Um valor é um número.',
+                'Rotina para que se some os valores a partir de um nó usando um total:',
+                '  Atribua o nó para um atual.',
+                '  Itere.',
+                '    Adicione o valor deste atual ao total.',
+                '    Se o próximo nó deste atual for inexistente, pare.',
+                '    Atribua o próximo nó deste atual ao atual.',
+                '  Reitere.',
+                'Atribua 1 ao valor deste nó.',
+                'Atribua 2 ao valor deste segundo nó.',
+                'Atribua 3 ao valor deste terceiro nó.',
+                'Atribua o segundo nó ao próximo nó deste nó.',
+                'Atribua o terceiro nó ao próximo nó deste segundo nó.',
+                'Atribua 0 para um total.',
+                'Some os valores a partir do nó usando o total.',
+                'Escreva o total.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['6']);
+        });
+
+        it('Ciclos: escrever não entra em repetição sem fim, e a comparação usa a identidade', async () => {
+            const saidas = await executar([
+                'Um nó é uma estrutura com um valor e um próximo nó (referência).',
+                'Um valor é um número.',
+                'Atribua o nó ao próximo nó deste nó.',
+                'Escreva o nó.',
+                'Se o próximo nó deste nó for o nó, escreva "mesmo nó".',
+                'Atribua o nó para uma cópia.',
+                'Se a cópia for o nó, escreva "iguais".',
+                'Atribua o segundo nó ao próximo nó desta cópia.',
+                'Se a cópia não for o nó, escreva "diferentes".',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"valor":0,"próximo nó":"(referência a nó)"}', 'mesmo nó', 'iguais', 'diferentes']);
+        });
+
+        it('Acessar um campo através de uma referência inexistente gera erro', async () => {
+            await executar([
+                'Uma pessoa é uma estrutura com um nome e uma pessoa denominada cônjuge (referência).',
+                'Escreva o nome deste cônjuge desta pessoa.',
+            ]);
+            expect(interpretador.erros.length).toBeGreaterThan(0);
+            expect(interpretador.erros[0].erroInterno.message).toBe(
+                '"cônjuge" é inexistente, então não possui o campo "nome". Atribua uma estrutura a "cônjuge" antes de usá-lo.'
+            );
+        });
+
+        it('Estruturas que contêm a si mesmas sem "(referência)" continuam gerando erro', async () => {
+            await executar([
+                'Um nó é uma estrutura com um valor e um próximo nó.',
+                'Um próximo nó é um nó.',
+                'Escreva o nó.',
+            ]);
+            expect(interpretador.erros.length).toBeGreaterThan(0);
+            expect(interpretador.erros[0].erroInterno.message).toMatch(/contém a si mesma/);
+        });
+    });
+
     describe('Erros', () => {
         it.each([
             [['Pinte a caixa.'], /nenhuma rotina corresponde a "Pinte a caixa"/],

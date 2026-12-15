@@ -11,6 +11,13 @@ export interface CampoEstrutura {
     tipo?: string;
     /** Quantidade, quando o campo começa por um número. Ex.: "8 bytes denominados Reservados" -> 8. */
     quantidade?: number;
+    /**
+     * Campos marcados com "(referência)" apontam para outra estrutura em vez de contê-la:
+     * começam inexistentes, guardam a própria estrutura atribuída (e não uma cópia)
+     * e não são copiados junto com a estrutura dona.
+     * Ex.: "Um nó é uma estrutura com um valor e um próximo nó (referência)."
+     */
+    referencia?: boolean;
 }
 
 /**
