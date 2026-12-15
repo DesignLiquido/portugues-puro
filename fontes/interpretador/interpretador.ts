@@ -1,12 +1,15 @@
 import { AcessoPossessivo } from "../construtos/acesso-possessivo";
+import { Condicao } from "../construtos/condicao";
 import { Construto } from "../construtos/construto";
 import { Literal } from "../construtos/literal";
 import { ReferenciaContexto } from "../construtos/referencia-contexto";
 import { Atribua } from "../declaracoes/atribua";
 import { Axioma } from "../declaracoes/axioma";
+import { Itere, Pare, Reitere, Retorne } from "../declaracoes/controle-fluxo";
 import { Declaracao } from "../declaracoes/declaracao";
 import { Escreva } from "../declaracoes/escreva";
 import { Estrutura } from "../declaracoes/estrutura";
+import { Se } from "../declaracoes/se";
 import { VisitanteComumInterface } from "../interfaces/visitante-comum-interface";
 import { ErroEmTempoDeExecucao } from "./erro-em-tempo-de-execucao";
 import { ErroInterpretador } from "./erro-interpretador";
@@ -15,6 +18,7 @@ import { EspacoVariaveis } from "./espaco-variaveis";
 import { PilhaEscoposExecucao } from "./pilha-escopos-execucao";
 import { RegistroTipos } from "./registro-tipos";
 import { Conceito } from "./conceito";
+import { SinalPare, SinalReitere, SinalRetorne } from "./sinais-controle";
 
 export class Interpretador implements VisitanteComumInterface {
     erros: ErroInterpretador[];
@@ -22,6 +26,12 @@ export class Interpretador implements VisitanteComumInterface {
     funcaoDeRetorno: Function = null;
     resultadoInterpretador: Array<string> = [];
     tipos: RegistroTipos;
+    /**
+     * Quantas vezes "Reitere" pode ser executado em uma mesma interpretação.
+     * Protege contra laços infinitos, que travariam o navegador.
+     */
+    limiteRepeticoes: number = 1_000_000;
+    private repeticoesExecutadas: number = 0;
 
     constructor(funcaoDeRetorno: Function = null) {
         this.erros = [];
@@ -194,6 +204,101 @@ export class Interpretador implements VisitanteComumInterface {
         return Promise.resolve(expressao.valor);
     }
 
+    async visitarDeclaracaoSe(declaracao: Se): Promise<any> {
+        if (!(await this.avaliar(declaracao.condicao))) return null;
+
+        for (const declaracaoCorpo of declaracao.corpo) {
+            await this.executar(declaracaoCorpo);
+        }
+
+        return null;
+    }
+
+    async visitarDeclaracaoItere(declaracao: Itere): Promise<any> {
+        return null; // Apenas marca o início da repetição.
+    }
+
+    async visitarDeclaracaoReitere(declaracao: Reitere): Promise<any> {
+        this.repeticoesExecutadas++;
+        if (this.repeticoesExecutadas > this.limiteRepeticoes) {
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `Limite de ${this.limiteRepeticoes} repetições atingido. Verifique se a repetição tem um "Pare" alcançável.`,
+                declaracao.linha
+            );
+        }
+
+        throw new SinalReitere();
+    }
+
+    async visitarDeclaracaoPare(declaracao: Pare): Promise<any> {
+        throw new SinalPare();
+    }
+
+    async visitarDeclaracaoRetorne(declaracao: Retorne): Promise<any> {
+        throw new SinalRetorne();
+    }
+
+    private eVazio(valor: any): boolean {
+        if (valor === undefined || valor === null || valor === '') return true;
+        if (Array.isArray(valor)) return valor.length === 0;
+        return false;
+    }
+
+    private saoIguais(esquerda: any, direita: any): boolean {
+        if (esquerda !== null && direita !== null && typeof esquerda === 'object' && typeof direita === 'object') {
+            return JSON.stringify(esquerda) === JSON.stringify(direita);
+        }
+
+        return esquerda === direita;
+    }
+
+    async visitarExpressaoCondicao(expressao: Condicao): Promise<boolean> {
+        const esquerda = await this.avaliar(expressao.esquerda);
+        const direita = expressao.direita ? await this.avaliar(expressao.direita) : undefined;
+
+        let resultado: boolean;
+        switch (expressao.operador) {
+            case 'igual':
+                resultado = this.saoIguais(esquerda, direita);
+                break;
+            case 'diferente':
+                resultado = !this.saoIguais(esquerda, direita);
+                break;
+            case 'menor':
+                resultado = esquerda < direita;
+                break;
+            case 'maior':
+                resultado = esquerda > direita;
+                break;
+            case 'menorOuIgual':
+                resultado = esquerda <= direita;
+                break;
+            case 'maiorOuIgual':
+                resultado = esquerda >= direita;
+                break;
+            case 'entre':
+                const fim = await this.avaliar(expressao.direitaFinal);
+                const [minimo, maximo] = direita <= fim ? [direita, fim] : [fim, direita];
+                resultado = esquerda >= minimo && esquerda <= maximo;
+                break;
+            case 'vazio':
+                resultado = this.eVazio(esquerda);
+                break;
+            case 'inexistente':
+                resultado = esquerda === undefined || esquerda === null;
+                break;
+            case 'ativo':
+                resultado = esquerda === true;
+                break;
+            case 'inativo':
+                resultado = esquerda !== true;
+                break;
+        }
+
+        return expressao.negada ? !resultado : resultado;
+    }
+
     async visitarExpressaoAcessoPossessivo(expressao: AcessoPossessivo): Promise<any> {
         const dono = await this.avaliarDonoDoCampo(expressao);
         return dono[expressao.campo];
@@ -234,6 +339,34 @@ export class Interpretador implements VisitanteComumInterface {
         return resultado;
     }
 
+    private contemReitere(declaracao: Declaracao): boolean {
+        if (declaracao instanceof Reitere) return true;
+        if (declaracao instanceof Se) return declaracao.corpo.some(d => d instanceof Reitere);
+        return false;
+    }
+
+    /**
+     * Índice do "Itere" mais próximo antes de `indice`, ou -1 (início das declarações).
+     */
+    private indiceItereAnterior(declaracoes: Declaracao[], indice: number): number {
+        for (let i = indice - 1; i >= 0; i--) {
+            if (declaracoes[i] instanceof Itere) return i;
+        }
+
+        return -1;
+    }
+
+    /**
+     * Índice da última declaração que contém um "Reitere", ou -1 se não houver nenhuma.
+     */
+    private indiceUltimoReitere(declaracoes: Declaracao[]): number {
+        for (let i = declaracoes.length - 1; i >= 0; i--) {
+            if (this.contemReitere(declaracoes[i])) return i;
+        }
+
+        return -1;
+    }
+
     private async executarUltimoEscopo(manterEspacosVariaveis = false): Promise<any> {
         const ultimoEscopo = this.pilhaEscoposExecucao.topoDaPilha();
         try {
@@ -243,7 +376,27 @@ export class Interpretador implements VisitanteComumInterface {
                 ultimoEscopo.declaracaoAtual < ultimoEscopo.declaracoes.length;
                 ultimoEscopo.declaracaoAtual++
             ) {
-                retornoExecucao = await this.executar(ultimoEscopo.declaracoes[ultimoEscopo.declaracaoAtual]);
+                try {
+                    retornoExecucao = await this.executar(ultimoEscopo.declaracoes[ultimoEscopo.declaracaoAtual]);
+                } catch (sinal: any) {
+                    if (sinal instanceof SinalReitere) {
+                        // O laço incrementa o índice, então a execução continua logo após o "Itere".
+                        ultimoEscopo.declaracaoAtual = this.indiceItereAnterior(ultimoEscopo.declaracoes, ultimoEscopo.declaracaoAtual);
+                        continue;
+                    }
+
+                    if (sinal instanceof SinalPare) {
+                        const ultimoReitere = this.indiceUltimoReitere(ultimoEscopo.declaracoes);
+                        if (ultimoReitere < ultimoEscopo.declaracaoAtual) break; // Nenhum "Reitere" adiante: encerra.
+                        // O laço incrementa o índice, então a execução continua logo após o último "Reitere".
+                        ultimoEscopo.declaracaoAtual = ultimoReitere;
+                        continue;
+                    }
+
+                    if (sinal instanceof SinalRetorne) break;
+
+                    throw sinal;
+                }
             }
 
             return retornoExecucao;
@@ -269,6 +422,7 @@ export class Interpretador implements VisitanteComumInterface {
 
     async interpretar(declaracoes: Declaracao[]): Promise<any> {
         this.erros = [];
+        this.repeticoesExecutadas = 0;
 
         // Tipos podem ser usados antes de serem definidos, como em uma conversa
         // em que um termo é explicado depois de mencionado. Por isso todos os

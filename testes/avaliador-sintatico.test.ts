@@ -3,6 +3,8 @@ import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sint
 import { AcessoPossessivo } from "../fontes/construtos/acesso-possessivo";
 import { ReferenciaContexto } from "../fontes/construtos/referencia-contexto";
 import { Axioma } from "../fontes/declaracoes/axioma";
+import { Itere, Pare, Reitere, Retorne } from "../fontes/declaracoes/controle-fluxo";
+import { Se } from "../fontes/declaracoes/se";
 import { Estrutura } from "../fontes/declaracoes/estrutura";
 
 describe('Avaliador Sintático', () => {
@@ -193,6 +195,124 @@ describe('Avaliador Sintático', () => {
             it('Possessivo sem nome do dono lança erro', () => {
                 const resultadoLexador = lexador.mapear(['Escreva a largura desta.']);
                 expect(() => avaliadorSintatico.analisar(resultadoLexador.simbolos)).toThrow(/após possessivo/);
+            });
+        });
+
+        describe('Se', () => {
+            function analisarSe(codigo: string | string[]): Se {
+                const linhas = Array.isArray(codigo) ? codigo : [codigo];
+                const resultado = avaliadorSintatico.analisar(lexador.mapear(linhas).simbolos);
+                expect(resultado).toHaveLength(1);
+                expect(resultado[0]).toBeInstanceOf(Se);
+                return resultado[0] as Se;
+            }
+
+            it('Na mesma linha: "Se o número for 0, retorne."', () => {
+                const se = analisarSe('Se o número for 0, retorne.');
+                expect(se.condicao.operador).toBe('igual');
+                expect(se.condicao.negada).toBe(false);
+                expect((se.condicao.esquerda as any).nome).toBe('número');
+                expect((se.condicao.direita as any).valor).toBe(0);
+                expect(se.corpo).toHaveLength(1);
+                expect(se.corpo[0]).toBeInstanceOf(Retorne);
+            });
+
+            it('Em várias linhas, com declarações separadas por ";"', () => {
+                const se = analisarSe([
+                    'Se o número for menor do que o segundo número,',
+                    '  Atribua o segundo número para o número;',
+                    '  Escreva o número;',
+                    '  Retorne.'
+                ]);
+                expect(se.condicao.operador).toBe('menor');
+                expect((se.condicao.direita as any).nome).toBe('segundo número');
+                expect(se.corpo).toHaveLength(3);
+            });
+
+            it('O corpo termina no primeiro ponto final', () => {
+                const resultado = avaliadorSintatico.analisar(lexador.mapear([
+                    'Se o texto for "a", escreva "1"; escreva "2".',
+                    'Escreva "3".'
+                ]).simbolos);
+                expect(resultado).toHaveLength(2);
+                expect((resultado[0] as Se).corpo).toHaveLength(2);
+            });
+
+            it.each([
+                ['o número for 0', 'igual', false],
+                ['o número não for 0', 'igual', true],
+                ['o número for igual a 0', 'igual', false],
+                ['o número for igual ao segundo número', 'igual', false],
+                ['o número for diferente de 0', 'diferente', false],
+                ['o número for diferente do segundo número', 'diferente', false],
+                ['o número for menor do que 10', 'menor', false],
+                ['o número for menor que 10', 'menor', false],
+                ['o número for maior do que 10', 'maior', false],
+                ['o número for menor ou igual a 10', 'menorOuIgual', false],
+                ['o número for maior ou igual a 10', 'maiorOuIgual', false],
+                ['o número estiver entre 1 e 10', 'entre', false],
+                ['o número estiver entre o mínimo e o máximo', 'entre', false],
+                ['o texto estiver em branco', 'vazio', false],
+                ['o texto não estiver em branco', 'vazio', true],
+                ['a lista estiver vazia', 'vazio', false],
+                ['a caixa for inexistente', 'inexistente', false],
+                ['a caixa não for inexistente', 'inexistente', true],
+                ['o sinalizador estiver ativo', 'ativo', false],
+                ['o sinalizador estiver inativo', 'inativo', false],
+                ['o sinalizador for sim', 'igual', false],
+                ['a largura desta caixa for maior do que a altura desta caixa', 'maior', false],
+            ])('"Se %s, retorne."', (condicao, operador, negada) => {
+                const se = analisarSe(`Se ${condicao}, retorne.`);
+                expect(se.condicao.operador).toBe(operador);
+                expect(se.condicao.negada).toBe(negada);
+            });
+
+            it('"entre" separa os limites na conjunção "e"', () => {
+                const se = analisarSe('Se o número estiver entre o mínimo e o máximo, retorne.');
+                expect((se.condicao.direita as any).nome).toBe('mínimo');
+                expect((se.condicao.direitaFinal as any).nome).toBe('máximo');
+            });
+
+            it('"sim" e "não" são valores lógicos', () => {
+                const se = analisarSe('Se o sinalizador for não, retorne.');
+                expect((se.condicao.direita as any).valor).toBe(false);
+            });
+
+            it('Sem vírgula após a condição lança erro', () => {
+                const simbolos = lexador.mapear(['Se o número for 0 retorne.']).simbolos;
+                expect(() => avaliadorSintatico.analisar(simbolos)).toThrow(/","/);
+            });
+
+            it('Sem verbo na condição lança erro', () => {
+                const simbolos = lexador.mapear(['Se o número, retorne.']).simbolos;
+                expect(() => avaliadorSintatico.analisar(simbolos)).toThrow(/verbo/);
+            });
+
+            it('Condição dentro de condição lança erro', () => {
+                const simbolos = lexador.mapear(['Se o número for 0, se o texto for "a", retorne.']).simbolos;
+                expect(() => avaliadorSintatico.analisar(simbolos)).toThrow(/não pode conter outra condição/);
+            });
+
+            it('"Itere" dentro de condição lança erro', () => {
+                const simbolos = lexador.mapear(['Se o número for 0, itere.']).simbolos;
+                expect(() => avaliadorSintatico.analisar(simbolos)).toThrow(/não pode ser usado dentro de uma condição/);
+            });
+
+            it('Corpo sem ponto final lança erro', () => {
+                const simbolos = lexador.mapear(['Se o número for 0, retorne;']).simbolos;
+                expect(() => avaliadorSintatico.analisar(simbolos)).toThrow(/encerrar o "Se"/);
+            });
+        });
+
+        describe('Repetições', () => {
+            it('"Itere.", "Reitere.", "Pare." e "Retorne."', () => {
+                const resultado = avaliadorSintatico.analisar(lexador.mapear([
+                    'Itere.', 'Se o texto for "c", pare.', 'Reitere.', 'Retorne.'
+                ]).simbolos);
+                expect(resultado[0]).toBeInstanceOf(Itere);
+                expect((resultado[1] as Se).corpo[0]).toBeInstanceOf(Pare);
+                expect(resultado[2]).toBeInstanceOf(Reitere);
+                expect(resultado[3]).toBeInstanceOf(Retorne);
             });
         });
     });

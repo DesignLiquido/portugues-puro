@@ -104,7 +104,9 @@ export class Lexador {
 
     private adicionarSímbolo(tipo: string, literal: any = null): void {
         const texto: string = this.codigo[this.linha].substring(this.inicioSimbolo, this.atual);
-        this.simbolos.push(new Simbolo(tipo, literal || texto, literal, this.linha + 1));
+        // O lexema é sempre texto. Para textos literais, é o conteúdo sem as aspas.
+        const lexema = typeof literal === 'string' ? literal : texto;
+        this.simbolos.push(new Simbolo(tipo, lexema, literal, this.linha + 1));
     }
 
     /**

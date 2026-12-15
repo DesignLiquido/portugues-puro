@@ -166,6 +166,143 @@ describe('Interpretador', () => {
             });
         });
 
+describe('Se e repetições', () => {
+            async function executar(linhas: string[]): Promise<string[]> {
+                const saidas: string[] = [];
+                interpretador.funcaoDeRetorno = (saida: string) => saidas.push(saida);
+                const resultadoLexador = lexador.mapear(linhas);
+                expect(resultadoLexador.erros).toHaveLength(0);
+                const declaracoes = avaliadorSintatico.analisar(resultadoLexador.simbolos);
+                await interpretador.interpretar(declaracoes);
+                return saidas;
+            }
+
+            it('Executa o corpo apenas quando a condição é verdadeira', async () => {
+                const saidas = await executar([
+                    'Atribua 5 para um número.',
+                    'Se o número for 5, escreva "cinco"; escreva "sim".',
+                    'Se o número for 6, escreva "seis".',
+                    'Escreva "fim".',
+                ]);
+                expect(interpretador.erros).toHaveLength(0);
+                expect(saidas).toEqual(['cinco', 'sim', 'fim']);
+            });
+
+            it.each([
+                ['o número for 5', true],
+                ['o número não for 5', false],
+                ['o número for igual a 5', true],
+                ['o número for diferente de 5', false],
+                ['o número for menor do que 10', true],
+                ['o número for maior do que 10', false],
+                ['o número for menor ou igual a 5', true],
+                ['o número for maior ou igual a 6', false],
+                ['o número estiver entre 1 e 10', true],
+                ['o número estiver entre 10 e 1', true],
+                ['o número estiver entre 6 e 10', false],
+                ['o número for igual ao segundo número', true],
+                ['o texto estiver em branco', true],
+                ['o nome não estiver em branco', true],
+                ['o nome for "Ana"', true],
+                ['a coisa for inexistente', true],
+                ['o número for inexistente', false],
+                ['o sinalizador estiver ativo', true],
+                ['o sinalizador estiver inativo', false],
+                ['o sinalizador for sim', true],
+                ['a largura desta caixa for maior do que a altura desta caixa', true],
+                ['a caixa for igual à caixa reserva', true],
+            ])('"Se %s" é %s', async (condicao, esperado) => {
+                const saidas = await executar([
+                    'Uma caixa é uma estrutura com uma largura e uma altura.',
+                    'Uma largura é um número.',
+                    'Uma altura é um número.',
+                    'Atribua 3 para a largura desta caixa.',
+                    'Atribua a caixa para uma caixa reserva.',
+                    'Atribua 5 para um número.',
+                    'Atribua 5 para um segundo número.',
+                    'Atribua "Ana" para uma string denominada nome.',
+                    'Atribua sim para um sinalizador.',
+                    `Se ${condicao}, escreva "sim".`,
+                ]);
+                expect(interpretador.erros).toHaveLength(0);
+                expect(saidas).toEqual(esperado ? ['sim'] : []);
+            });
+
+            it('Itere, Reitere e Pare: "Pare" segue para depois do último "Reitere"', async () => {
+                const saidas = await executar([
+                    'Atribua "a" para um texto.',
+                    'Itere.',
+                    '  Escreva o texto.',
+                    '  Se o texto for "c", pare.',
+                    '  Se o texto for "b", atribua "c" para o texto; reitere.',
+                    '  Atribua "b" para o texto.',
+                    'Reitere.',
+                    'Escreva "fim".',
+                ]);
+                expect(interpretador.erros).toHaveLength(0);
+                expect(saidas).toEqual(['a', 'b', 'c', 'fim']);
+            });
+
+            it('"Reitere" volta para o "Itere" mais próximo antes dele', async () => {
+                const saidas = await executar([
+                    'Escreva "início".',
+                    'Itere.',
+                    'Escreva "primeiro laço".',
+                    'Pare.',
+                    'Reitere.',
+                    'Atribua "x" para um texto.',
+                    'Itere.',
+                    'Escreva o texto.',
+                    'Se o texto for "y", pare.',
+                    'Atribua "y" para o texto.',
+                    'Reitere.',
+                    'Escreva "fim".',
+                ]);
+                expect(interpretador.erros).toHaveLength(0);
+                // O primeiro "Pare" vai para depois do ÚLTIMO "Reitere", como em Plain English.
+                expect(saidas).toEqual(['início', 'primeiro laço', 'fim']);
+            });
+
+            it('"Reitere" sem "Itere" volta para o início do programa', async () => {
+                const saidas = await executar([
+                    'Escreva "volta".',
+                    'Se o texto for "b", retorne.',
+                    'Atribua "b" para o texto.',
+                    'Reitere.',
+                ]);
+                expect(interpretador.erros).toHaveLength(0);
+                expect(saidas).toEqual(['volta', 'volta']);
+            });
+
+            it('"Pare" sem "Reitere" adiante encerra o programa', async () => {
+                const saidas = await executar([
+                    'Escreva "a".',
+                    'Pare.',
+                    'Escreva "b".',
+                ]);
+                expect(interpretador.erros).toHaveLength(0);
+                expect(saidas).toEqual(['a']);
+            });
+
+            it('"Retorne" encerra o programa', async () => {
+                const saidas = await executar([
+                    'Escreva "a".',
+                    'Se o texto estiver em branco, retorne.',
+                    'Escreva "b".',
+                ]);
+                expect(interpretador.erros).toHaveLength(0);
+                expect(saidas).toEqual(['a']);
+            });
+
+            it('Laço infinito é interrompido pelo limite de repetições', async () => {
+                interpretador.limiteRepeticoes = 100;
+                const saidas = await executar(['Itere.', 'Reitere.', 'Escreva "nunca".']);
+                expect(saidas).toEqual([]);
+                expect(interpretador.erros.length).toBeGreaterThan(0);
+                expect(interpretador.erros[0].erroInterno.message).toMatch(/Limite de 100 repetições/);
+            });
+        });
+
         it.skip('"Atribua $4D2 para um número hexadecimal."', async () => {
             let retornoSaida: string = '';
             const funcaoDeRetorno = (saida: string) => retornoSaida = saida;

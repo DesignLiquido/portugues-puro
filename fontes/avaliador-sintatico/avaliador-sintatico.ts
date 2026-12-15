@@ -1,16 +1,20 @@
 import { AcessoPossessivo } from "../construtos/acesso-possessivo";
+import { Condicao, OperadorCondicao } from "../construtos/condicao";
 import { Construto } from "../construtos/construto";
 import { Literal } from "../construtos/literal";
 import { ReferenciaContexto } from "../construtos/referencia-contexto";
 import { Atribua } from "../declaracoes/atribua";
 import { Axioma } from "../declaracoes/axioma";
+import { Itere, Pare, Reitere, Retorne } from "../declaracoes/controle-fluxo";
 import { Converta } from "../declaracoes/converta";
 import { Declaracao } from "../declaracoes/declaracao";
 import { Escreva } from "../declaracoes/escreva";
 import { CampoEstrutura, Estrutura } from "../declaracoes/estrutura";
+import { Se } from "../declaracoes/se";
 import { Simbolo } from "../simbolo";
-import tiposDeSimbolos from "../tipos-de-simbolos";
 import { ErroAvaliadorSintatico } from "./erro-avaliador-sintatico";
+
+import tiposDeSimbolos from "../tipos-de-simbolos";
 
 /**
  * Contrações que indicam posse: "a largura DESTA caixa".
@@ -25,11 +29,32 @@ const artigosEPronomes = [
     tiposDeSimbolos.PRONOMES_DEMONSTRATIVOS_2A_PESSOA
 ];
 
+/** Símbolos que podem iniciar um valor: "e" antes deles separa dois valores ou dois campos. */
+const iniciosDeValor = [
+    ...artigosEPronomes,
+    tiposDeSimbolos.NÚMERO,
+    tiposDeSimbolos.TEXTO,
+    tiposDeSimbolos.HEXADECIMAL,
+    tiposDeSimbolos.LÓGICOS
+];
+
+/** Declarações permitidas no corpo de um "Se". */
+const declaracoesPermitidasEmCondicao = [
+    tiposDeSimbolos.ATRIBUA,
+    tiposDeSimbolos.CONVERTA,
+    tiposDeSimbolos.ESCREVA,
+    tiposDeSimbolos.PARE,
+    tiposDeSimbolos.REITERE,
+    tiposDeSimbolos.RETORNE
+];
+
 export class AvaliadorSintatico {
     simbolos: Simbolo[];
     erros: ErroAvaliadorSintatico[];
 
     atual: number;
+    /** O tipo do símbolo que encerrou a última declaração: PONTO ou PONTO_E_VÍRGULA. */
+    private ultimoTerminador: string | undefined;
 
     constructor() {
         this.erros = [];
@@ -110,19 +135,17 @@ export class AvaliadorSintatico {
     }
 
     /**
-     * A conjunção "e" separa campos de estrutura quando é seguida por um
-     * novo campo: "uma largura e uma altura", "um nome e 8 bytes".
+     * A conjunção "e" separa dois campos de estrutura ou dois valores quando é
+     * seguida pelo início de um novo valor: "uma largura e uma altura",
+     * "um nome e 8 bytes", "entre o mínimo e o máximo".
      */
-    private simboloAtualEConjuncaoEntreCampos(): boolean {
+    private simboloAtualEConjuncaoSeparadora(): boolean {
         if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR) || this.lexemaAtual() !== 'e') {
             return false;
         }
 
         const seguinte = this.simboloSeguinte();
-        return seguinte !== undefined && (
-            seguinte.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS ||
-            seguinte.tipo === tiposDeSimbolos.NÚMERO
-        );
+        return seguinte !== undefined && iniciosDeValor.includes(seguinte.tipo);
     }
 
     /**
@@ -133,7 +156,7 @@ export class AvaliadorSintatico {
     private nomeComposto(pararEmConjuncao: boolean = false): Simbolo[] {
         const palavras: Simbolo[] = [];
         while (this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR)) {
-            if (pararEmConjuncao && this.simboloAtualEConjuncaoEntreCampos()) break;
+            if (pararEmConjuncao && this.simboloAtualEConjuncaoSeparadora()) break;
             palavras.push(this.avancarEDevolverAnterior());
         }
 
@@ -157,9 +180,9 @@ export class AvaliadorSintatico {
      * Uma referência a um conceito, introduzida por artigo ou pronome:
      * "o número", "uma string denominada nome", "a coordenada X desta caixa".
      */
-    private referencia(mensagemDeErro: string): ReferenciaContexto | AcessoPossessivo {
+    private referencia(mensagemDeErro: string, pararEmConjuncao: boolean = false): ReferenciaContexto | AcessoPossessivo {
         const artigo = this.consumirUmDe(artigosEPronomes, mensagemDeErro);
-        return this.restoReferencia(artigo);
+        return this.restoReferencia(artigo, pararEmConjuncao);
     }
 
     /**
@@ -168,25 +191,45 @@ export class AvaliadorSintatico {
      * "o cursor desta seleção desta caixa" resulta em
      * AcessoPossessivo("cursor", AcessoPossessivo("seleção", ReferenciaContexto("caixa"))).
      */
-    private restoReferencia(artigo: Simbolo | null): ReferenciaContexto | AcessoPossessivo {
+    private restoReferencia(artigo: Simbolo | null, pararEmConjuncao: boolean = false): ReferenciaContexto | AcessoPossessivo {
         const palavras = this.nomeCompostoObrigatorio(
-            artigo ? `Esperado um nome após "${artigo.lexema}".` : `Esperado um nome após possessivo.`
+            artigo ? `Esperado um nome após "${artigo.lexema}".` : `Esperado um nome após possessivo.`,
+            pararEmConjuncao
         );
         const linha = palavras[0].linha;
 
         if (this.simboloAtualEPossessivo()) {
             this.avancarEDevolverAnterior();
-            const dono = this.restoReferencia(null);
+            const dono = this.restoReferencia(null, pararEmConjuncao);
             return new AcessoPossessivo(linha, artigo, palavras, dono);
         }
 
         if (this.simboloAtualEDenominado()) {
             const simboloDenominado = this.avancarEDevolverAnterior();
-            const nome = this.nomeCompostoObrigatorio(`Esperado um nome após "${simboloDenominado.lexema}".`);
+            const nome = this.nomeCompostoObrigatorio(`Esperado um nome após "${simboloDenominado.lexema}".`, pararEmConjuncao);
             return new ReferenciaContexto(linha, artigo, nome, this.juntarNome(palavras));
         }
 
         return new ReferenciaContexto(linha, artigo, palavras);
+    }
+
+    /**
+     * Declarações terminam com "." ou, dentro do corpo de um "Se", com ";".
+     * O tipo do terminador é guardado para que o corpo saiba onde termina.
+     */
+    private consumirFimDeDeclaracao(): Simbolo {
+        const terminador = this.consumirUmDe(
+            [tiposDeSimbolos.PONTO, tiposDeSimbolos.PONTO_E_VÍRGULA],
+            "Esperado ponto final para finalizar expressão."
+        );
+        this.ultimoTerminador = terminador.tipo;
+        return terminador;
+    }
+
+    /** "sim" e "não" como valores lógicos. */
+    private literalLogico(): Literal {
+        const simbolo = this.avancarEDevolverAnterior();
+        return new Literal(new Simbolo(simbolo.tipo, simbolo.lexema, simbolo.lexema.toLowerCase() === 'sim', simbolo.linha));
     }
 
     private declaracaoAtribua(): Atribua {
@@ -195,6 +238,8 @@ export class AvaliadorSintatico {
         let valor: Construto;
         if (this.verificarTipoSimboloAtualEUmDe([tiposDeSimbolos.HEXADECIMAL, tiposDeSimbolos.NÚMERO, tiposDeSimbolos.TEXTO])) {
             valor = new Literal(this.avancarEDevolverAnterior());
+        } else if (this.verificarTipoSimboloAtual(tiposDeSimbolos.LÓGICOS)) {
+            valor = this.literalLogico();
         } else if (this.verificarTipoSimboloAtualEUmDe(artigosEPronomes)) {
             valor = this.referencia(`Esperado um literal ou uma referência ao contexto após "Atribua".`);
         } else {
@@ -207,7 +252,7 @@ export class AvaliadorSintatico {
         // Atribua 10 para a largura desta caixa. -> atribuição a um campo de estrutura.
         const alvo = this.referencia(`Esperado um símbolo do grupo 'ARTIGOS' após "para" em declaração "Atribua".`);
 
-        this.consumir(tiposDeSimbolos.PONTO, "Esperado ponto final para finalizar expressão.");
+        this.consumirFimDeDeclaracao();
 
         return new Atribua(simboloInicial.linha, valor, alvo);
     }
@@ -264,8 +309,8 @@ export class AvaliadorSintatico {
         while (true) {
             if (this.verificarTipoSimboloAtual(tiposDeSimbolos.VÍRGULA)) {
                 this.avancarEDevolverAnterior();
-                if (this.simboloAtualEConjuncaoEntreCampos()) this.avancarEDevolverAnterior();
-            } else if (this.simboloAtualEConjuncaoEntreCampos()) {
+                if (this.simboloAtualEConjuncaoSeparadora()) this.avancarEDevolverAnterior();
+            } else if (this.simboloAtualEConjuncaoSeparadora()) {
                 this.avancarEDevolverAnterior();
             } else {
                 break;
@@ -330,7 +375,7 @@ export class AvaliadorSintatico {
                 }
         }
 
-        this.consumir(tiposDeSimbolos.PONTO, `Esperado um símbolo do grupo 'PONTO' após tipo para conversão em instrução "Converta".`);
+        this.consumirFimDeDeclaracao();
 
         return new Converta(
             simboloConverta.linha,
@@ -352,9 +397,176 @@ export class AvaliadorSintatico {
             throw this.erro(this.simboloAtual(), `Esperado ou um literal de texto, ou uma referência ao contexto, após "Escreva".`);
         }
 
-        this.consumir(tiposDeSimbolos.PONTO, "Esperado ponto final para finalizar expressão.");
+        this.consumirFimDeDeclaracao();
 
         return new Escreva(simboloEscreva.linha, [construtoArgumento]);
+    }
+
+    /**
+     * Um valor em uma condição: literal, "sim"/"não" ou referência ao contexto.
+     */
+    private valorCondicao(): Construto {
+        if (this.verificarTipoSimboloAtualEUmDe([tiposDeSimbolos.NÚMERO, tiposDeSimbolos.TEXTO, tiposDeSimbolos.HEXADECIMAL])) {
+            return new Literal(this.avancarEDevolverAnterior());
+        }
+
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.LÓGICOS)) {
+            return this.literalLogico();
+        }
+
+        return this.referencia(`Esperado um valor ou uma referência ao contexto na condição.`, true);
+    }
+
+    /**
+     * Um valor depois de uma preposição: "igual a 5", "igual ao número",
+     * "diferente de 5", "diferente do número".
+     * Contrações ("ao", "à", "do", "da") funcionam como o artigo da referência seguinte.
+     */
+    private valorAposPreposicao(): Construto {
+        const lexema = this.lexemaAtual();
+        const seguinte = this.simboloSeguinte();
+        const seguidoDeNome = seguinte?.tipo === tiposDeSimbolos.IDENTIFICADOR;
+
+        if (['ao', 'à', 'aos', 'do', 'da', 'dos', 'das'].includes(lexema) && seguidoDeNome) {
+            return this.restoReferencia(this.avancarEDevolverAnterior(), true);
+        }
+
+        // "a" e "de" como preposições antes de um literal: "igual a 5", "diferente de 5".
+        if (['a', 'de'].includes(lexema) && !seguidoDeNome) {
+            this.avancarEDevolverAnterior();
+        }
+
+        return this.valorCondicao();
+    }
+
+    private consumirLexema(lexema: string, mensagemDeErro: string): Simbolo {
+        if (this.lexemaAtual() === lexema) return this.avancarEDevolverAnterior();
+        throw this.erro(this.simboloAtual(), mensagemDeErro);
+    }
+
+    /**
+     * Condições, no formato "<valor> [não] <verbo> <comparação>":
+     *   o número for 0                      o número for igual a 0
+     *   o número não for menor do que 10    o número for maior ou igual a 10
+     *   o número estiver entre 1 e 10       o número for diferente de 0
+     *   o texto estiver em branco           o texto estiver vazio
+     *   a caixa for inexistente             o sinalizador estiver ativo
+     */
+    private condicao(): Condicao {
+        const linha = this.simboloAtual()?.linha;
+        const esquerda = this.valorCondicao();
+
+        let negada = false;
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.LÓGICOS) && this.lexemaAtual() === 'não') {
+            this.avancarEDevolverAnterior();
+            negada = true;
+        }
+
+        this.consumir(tiposDeSimbolos.VERBOS, `Esperado um verbo na condição, como "for" ou "estiver".`);
+
+        const lexema = this.lexemaAtual();
+        let operador: OperadorCondicao;
+        switch (lexema) {
+            case 'menor':
+            case 'maior':
+                this.avancarEDevolverAnterior();
+                if (this.lexemaAtual() === 'ou') {
+                    this.avancarEDevolverAnterior();
+                    this.consumir(tiposDeSimbolos.IGUAL, `Esperado "igual" após "${lexema} ou".`);
+                    operador = lexema === 'menor' ? 'menorOuIgual' : 'maiorOuIgual';
+                    return new Condicao(linha, esquerda, operador, negada, this.valorAposPreposicao());
+                }
+
+                if (this.lexemaAtual() === 'do') this.avancarEDevolverAnterior();
+                this.consumirLexema('que', `Esperado "do que" após "${lexema}".`);
+                operador = lexema === 'menor' ? 'menor' : 'maior';
+                return new Condicao(linha, esquerda, operador, negada, this.valorCondicao());
+            case 'igual':
+                this.avancarEDevolverAnterior();
+                return new Condicao(linha, esquerda, 'igual', negada, this.valorAposPreposicao());
+            case 'diferente':
+                this.avancarEDevolverAnterior();
+                return new Condicao(linha, esquerda, 'diferente', negada, this.valorAposPreposicao());
+            case 'entre':
+                this.avancarEDevolverAnterior();
+                const inicio = this.valorCondicao();
+                this.consumirLexema('e', `Esperado "e" entre os dois limites de "entre".`);
+                const fim = this.valorCondicao();
+                return new Condicao(linha, esquerda, 'entre', negada, inicio, fim);
+            case 'em':
+                this.avancarEDevolverAnterior();
+                this.consumirLexema('branco', `Esperado "branco" após "em".`);
+                return new Condicao(linha, esquerda, 'vazio', negada);
+            case 'vazio':
+            case 'vazia':
+            case 'vazios':
+            case 'vazias':
+                this.avancarEDevolverAnterior();
+                return new Condicao(linha, esquerda, 'vazio', negada);
+            case 'inexistente':
+            case 'inexistentes':
+                this.avancarEDevolverAnterior();
+                return new Condicao(linha, esquerda, 'inexistente', negada);
+            case 'ativo':
+            case 'ativa':
+            case 'ativos':
+            case 'ativas':
+                this.avancarEDevolverAnterior();
+                return new Condicao(linha, esquerda, 'ativo', negada);
+            case 'inativo':
+            case 'inativa':
+            case 'inativos':
+            case 'inativas':
+                this.avancarEDevolverAnterior();
+                return new Condicao(linha, esquerda, 'inativo', negada);
+            default:
+                return new Condicao(linha, esquerda, 'igual', negada, this.valorCondicao());
+        }
+    }
+
+    /**
+     * Se <condição>, <declaração>; <declaração>; ... <declaração>.
+     */
+    private declaracaoSe(): Se {
+        const simboloSe = this.avancarEDevolverAnterior();
+        const condicao = this.condicao();
+        this.consumir(tiposDeSimbolos.VÍRGULA, `Esperado "," após a condição de "Se".`);
+
+        const corpo: Declaracao[] = [];
+        do {
+            const simbolo = this.simboloAtual();
+            if (simbolo === undefined) {
+                throw this.erro(simbolo, `Esperado ponto final para encerrar o "Se" iniciado na linha ${simboloSe.linha}.`);
+            }
+
+            if (simbolo.tipo === tiposDeSimbolos.SE) {
+                throw this.erro(simbolo, `Uma condição não pode conter outra condição. Use uma declaração "Se" separada.`);
+            }
+
+            if (!declaracoesPermitidasEmCondicao.includes(simbolo.tipo)) {
+                throw this.erro(simbolo, `"${simbolo.lexema}" não pode ser usado dentro de uma condição.`);
+            }
+
+            corpo.push(this.resolverDeclaracao());
+        } while (this.ultimoTerminador !== tiposDeSimbolos.PONTO);
+
+        return new Se(simboloSe.linha, condicao, corpo);
+    }
+
+    private declaracaoControleFluxo(): Declaracao {
+        const simbolo = this.avancarEDevolverAnterior();
+        this.consumirFimDeDeclaracao();
+
+        switch (simbolo.tipo) {
+            case tiposDeSimbolos.ITERE:
+                return new Itere(simbolo.linha);
+            case tiposDeSimbolos.REITERE:
+                return new Reitere(simbolo.linha);
+            case tiposDeSimbolos.PARE:
+                return new Pare(simbolo.linha);
+            default:
+                return new Retorne(simbolo.linha);
+        }
     }
 
     private resolverDeclaracao(): Declaracao {
@@ -367,6 +579,13 @@ export class AvaliadorSintatico {
                 return this.declaracaoEscreva();
             case tiposDeSimbolos.ARTIGOS_INDEFINIDOS:
                 return this.declaracaoDefinicaoTipo();
+            case tiposDeSimbolos.SE:
+                return this.declaracaoSe();
+            case tiposDeSimbolos.ITERE:
+            case tiposDeSimbolos.REITERE:
+            case tiposDeSimbolos.PARE:
+            case tiposDeSimbolos.RETORNE:
+                return this.declaracaoControleFluxo();
             default:
                 throw this.erro(this.simbolos[this.atual], `Declaração não reconhecida iniciada por "${this.simbolos[this.atual].lexema}".`);
         }

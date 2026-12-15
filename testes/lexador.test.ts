@@ -34,7 +34,7 @@ describe('Lexador', () => {
         it('Números não geram erros nem consomem o caractere seguinte', () => {
             const resultado = lexador.mapear(["Atribua 1 para um número."]);
             expect(resultado.erros).toHaveLength(0);
-            expect(resultado.simbolos.map(s => s.lexema)).toEqual(['Atribua', 1, 'para', 'um', 'número', '.']);
+            expect(resultado.simbolos.map(s => s.lexema)).toEqual(['Atribua', '1', 'para', 'um', 'número', '.']);
         });
 
         it('Palavras e números no final da linha', () => {
@@ -42,7 +42,7 @@ describe('Lexador', () => {
             expect(resultado.erros).toHaveLength(0);
             expect(resultado.simbolos.map(s => s.lexema)).toEqual([
                 'Uma', 'caixa', 'é', 'uma', 'estrutura', 'com',
-                'Um', 'tamanho', 'de', 10,
+                'Um', 'tamanho', 'de', '10',
                 'e', 'Uma', 'altura', '.'
             ]);
             expect(resultado.simbolos[5].linha).toBe(1);
