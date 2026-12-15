@@ -1,14 +1,17 @@
 import { AcessoPossessivo } from "../construtos/acesso-possessivo";
+import { Binario } from "../construtos/binario";
 import { Condicao } from "../construtos/condicao";
 import { Construto } from "../construtos/construto";
 import { Literal } from "../construtos/literal";
 import { ReferenciaContexto } from "../construtos/referencia-contexto";
+import { Unario } from "../construtos/unario";
 import { Atribua } from "../declaracoes/atribua";
 import { Axioma } from "../declaracoes/axioma";
 import { Itere, Pare, Reitere, Retorne } from "../declaracoes/controle-fluxo";
 import { Declaracao } from "../declaracoes/declaracao";
 import { Escreva } from "../declaracoes/escreva";
 import { Estrutura } from "../declaracoes/estrutura";
+import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
 import { Se } from "../declaracoes/se";
 import { VisitanteComumInterface } from "../interfaces/visitante-comum-interface";
 import { ErroEmTempoDeExecucao } from "./erro-em-tempo-de-execucao";
@@ -154,6 +157,24 @@ export class Interpretador implements VisitanteComumInterface {
         return dono;
     }
 
+    /**
+     * Guarda um valor em um conceito ("o número") ou em um campo ("a largura desta caixa").
+     */
+    private async atribuirAoAlvo(alvo: Construto, valor: any, linha: number): Promise<void> {
+        if (alvo instanceof AcessoPossessivo) { // Ex.: Atribua 10 para a largura desta caixa.
+            const dono = await this.avaliarDonoDoCampo(alvo);
+            dono[alvo.campo] = valor;
+            return;
+        }
+
+        if (alvo instanceof ReferenciaContexto) { // Ex.: Atribua 10 para um número.
+            this.resolverConceito(alvo).valor = valor;
+            return;
+        }
+
+        throw new ErroEmTempoDeExecucao(undefined, 'Alvo de atribuição inválido.', linha);
+    }
+
     async visitarDeclaracaoAtribua(declaracao: Atribua): Promise<any> {
         const valorResolvido = this.clonarValor(await this.avaliar(declaracao.valor));
         if (declaracao.nome) { // Se a declaração tiver um nome ao invés de um valor literal, 
@@ -161,20 +182,73 @@ export class Interpretador implements VisitanteComumInterface {
             return valorResolvido;
         }
 
-        const alvo = declaracao.conceitoAlvo;
-        if (alvo instanceof AcessoPossessivo) { // Ex.: Atribua 10 para a largura desta caixa.
-            const dono = await this.avaliarDonoDoCampo(alvo);
-            dono[alvo.campo] = valorResolvido;
-            return valorResolvido;
-        }
+        await this.atribuirAoAlvo(declaracao.conceitoAlvo, valorResolvido, declaracao.linha);
+        return valorResolvido;
+    }
 
-        if (alvo instanceof ReferenciaContexto) { // Ex.: Atribua 10 para um número.
-            const conceito = this.resolverConceito(alvo);
-            conceito.valor = valorResolvido;
-            return valorResolvido;
-        }
+    /**
+     * Descreve um construto em mensagens de erro: "o contador", "a largura desta caixa", "5".
+     */
+    private descrever(construto: Construto): string {
+        if (construto instanceof ReferenciaContexto) return construto.nome;
+        if (construto instanceof AcessoPossessivo) return `${construto.campo} de ${this.descrever(construto.dono)}`;
+        if (construto instanceof Literal) return String(construto.valor);
+        return 'a expressão';
+    }
 
-        throw new ErroEmTempoDeExecucao(undefined, 'Alvo de atribuição inválido.', declaracao.linha);
+    /**
+     * Garante que um valor usado em aritmética é um número.
+     */
+    private exigirNumero(valor: any, construto: Construto, operacao: string): number {
+        if (typeof valor === 'number' && !Number.isNaN(valor)) return valor;
+
+        const descricao = this.descrever(construto);
+        const dica = construto instanceof ReferenciaContexto && valor === undefined
+            ? ` Atribua um número a "${descricao}" antes, ou declare o seu tipo, como em "Um ${descricao} é um número."`
+            : '';
+
+        throw new ErroEmTempoDeExecucao(
+            undefined,
+            `"${descricao}" não é um número, então não pode ser usado em "${operacao}".${dica}`,
+            construto.linha
+        );
+    }
+
+    private calcular(operador: string, esquerda: number, direita: number, linha: number): number {
+        switch (operador) {
+            case 'mais':
+            case 'adicione':
+                return esquerda + direita;
+            case 'menos':
+            case 'subtraia':
+                return esquerda - direita;
+            case 'vezes':
+            case 'multiplique':
+                return esquerda * direita;
+            default: // 'dividido por', 'divida'
+                if (direita === 0) {
+                    throw new ErroEmTempoDeExecucao(undefined, 'Divisão por zero.', linha);
+                }
+                return esquerda / direita;
+        }
+    }
+
+    async visitarExpressaoBinario(expressao: Binario): Promise<any> {
+        const esquerda = this.exigirNumero(await this.avaliar(expressao.esquerda), expressao.esquerda, expressao.operador);
+        const direita = this.exigirNumero(await this.avaliar(expressao.direita), expressao.direita, expressao.operador);
+        return this.calcular(expressao.operador, esquerda, direita, expressao.linha);
+    }
+
+    async visitarExpressaoUnario(expressao: Unario): Promise<any> {
+        return -this.exigirNumero(await this.avaliar(expressao.operando), expressao.operando, '-');
+    }
+
+    async visitarDeclaracaoOperacaoAritmetica(declaracao: OperacaoAritmetica): Promise<any> {
+        const atual = this.exigirNumero(await this.avaliar(declaracao.alvo), declaracao.alvo, declaracao.verbo);
+        const operando = this.exigirNumero(await this.avaliar(declaracao.operando), declaracao.operando, declaracao.verbo);
+        const resultado = this.calcular(declaracao.verbo, atual, operando, declaracao.linha);
+        await this.atribuirAoAlvo(declaracao.alvo, resultado, declaracao.linha);
+        return null;
     }
 
     async visitarDeclaracaoAxioma(declaracao: Axioma): Promise<any> {

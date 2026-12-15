@@ -2,7 +2,10 @@ import { Lexador } from "../fontes/lexador/lexador";
 import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
 import { AcessoPossessivo } from "../fontes/construtos/acesso-possessivo";
 import { ReferenciaContexto } from "../fontes/construtos/referencia-contexto";
+import { Binario } from "../fontes/construtos/binario";
+import { Unario } from "../fontes/construtos/unario";
 import { Axioma } from "../fontes/declaracoes/axioma";
+import { OperacaoAritmetica } from "../fontes/declaracoes/operacao-aritmetica";
 import { Itere, Pare, Reitere, Retorne } from "../fontes/declaracoes/controle-fluxo";
 import { Se } from "../fontes/declaracoes/se";
 import { Estrutura } from "../fontes/declaracoes/estrutura";
@@ -301,6 +304,92 @@ describe('Avaliador Sintático', () => {
             it('Corpo sem ponto final lança erro', () => {
                 const simbolos = lexador.mapear(['Se o número for 0, retorne;']).simbolos;
                 expect(() => avaliadorSintatico.analisar(simbolos)).toThrow(/encerrar o "Se"/);
+            });
+        });
+
+        describe('Aritmética', () => {
+            function analisarUma(codigo: string): any {
+                const resultado = avaliadorSintatico.analisar(lexador.mapear([codigo]).simbolos);
+                expect(resultado).toHaveLength(1);
+                return resultado[0];
+            }
+
+            it('Expressões são avaliadas da esquerda para a direita, sem precedência', () => {
+                // (a altura menos 1) vezes a contagem
+                const atribua = analisarUma('Atribua a altura menos 1 vezes a contagem para um número.');
+                expect(atribua.valor).toBeInstanceOf(Binario);
+                expect(atribua.valor.operador).toBe('vezes');
+                expect(atribua.valor.esquerda.operador).toBe('menos');
+                expect(atribua.valor.esquerda.esquerda.nome).toBe('altura');
+                expect(atribua.valor.direita.nome).toBe('contagem');
+            });
+
+            it('"dividido por" e "dividida por"', () => {
+                const escreva = analisarUma('Escreva a largura dividida por 2 mais o número dividido por 3.');
+                expect(escreva.argumentos[0].operador).toBe('dividido por');
+                expect(escreva.argumentos[0].esquerda.operador).toBe('mais');
+            });
+
+            it('"mais", "menos" e "vezes" ainda podem fazer parte de nomes', () => {
+                const escreva = analisarUma('Escreva a quantidade de vezes.');
+                expect(escreva.argumentos[0]).toBeInstanceOf(ReferenciaContexto);
+                expect(escreva.argumentos[0].nome).toBe('quantidade de vezes');
+            });
+
+            it('Possessivos em expressões', () => {
+                const atribua = analisarUma('Atribua a largura desta caixa menos a margem desta caixa para um número.');
+                expect(atribua.valor.esquerda).toBeInstanceOf(AcessoPossessivo);
+                expect(atribua.valor.direita).toBeInstanceOf(AcessoPossessivo);
+            });
+
+            it('Sinal negativo: "-1" e "- o número"', () => {
+                const escreva = analisarUma('Escreva -1 menos - o número.');
+                expect(escreva.argumentos[0].esquerda).toBeInstanceOf(Unario);
+                expect(escreva.argumentos[0].direita).toBeInstanceOf(Unario);
+                expect(escreva.argumentos[0].direita.operando.nome).toBe('número');
+            });
+
+            it('Expressões em condições', () => {
+                const se = analisarUma('Se o número mais 1 for maior do que o total vezes 2, retorne.');
+                expect(se.condicao.esquerda).toBeInstanceOf(Binario);
+                expect(se.condicao.direita).toBeInstanceOf(Binario);
+            });
+
+            it.each([
+                ['Adicione 1 para o contador.', 'adicione', 'contador'],
+                ['Adicione o número vezes 2 para a largura desta caixa.', 'adicione', 'largura'],
+                ['Subtraia 1 desde o contador.', 'subtraia', 'contador'],
+                ['Multiplique o número por 10.', 'multiplique', 'número'],
+                ['Multiplique a fração pela segunda fração.', 'multiplique', 'fração'],
+                ['Divida a largura por 2.', 'divida', 'largura'],
+                ['Divida o numerador desta fração pelo denominador desta fração.', 'divida', 'numerador'],
+            ])('"%s"', (codigo, verbo, alvo) => {
+                const operacao = analisarUma(codigo);
+                expect(operacao).toBeInstanceOf(OperacaoAritmetica);
+                expect(operacao.verbo).toBe(verbo);
+                expect(operacao.alvo.nome ?? operacao.alvo.campo).toBe(alvo);
+            });
+
+            it('"pela segunda fração" usa a contração como artigo', () => {
+                const operacao = analisarUma('Multiplique a fração pela segunda fração.');
+                expect(operacao.operando.referenciaConceito.lexema).toBe('pela');
+                expect(operacao.operando.nome).toBe('segunda fração');
+            });
+
+            it.each([
+                ['Adicione 1 o contador.', /"para"/],
+                ['Subtraia 1 para o contador.', /"desde"/],
+                ['Multiplique o número 10.', /"por"/],
+                ['Divida 10 por 2.', /conceito que recebe o resultado/],
+                ['Adicione 1 para 2.', /conceito que recebe o resultado/],
+            ])('"%s" lança erro', (codigo, mensagem) => {
+                const simbolos = lexador.mapear([codigo]).simbolos;
+                expect(() => avaliadorSintatico.analisar(simbolos)).toThrow(mensagem);
+            });
+
+            it('Comandos aritméticos são permitidos no corpo de um "Se"', () => {
+                const se = analisarUma('Se o contador for 0, adicione 1 para o contador; multiplique o contador por 2.');
+                expect(se.corpo).toHaveLength(2);
             });
         });
 

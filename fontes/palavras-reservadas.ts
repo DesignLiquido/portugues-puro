@@ -27,9 +27,13 @@ export const palavrasReservadas = {
   USANDO: tiposDeSimbolos.INFORMAÇÕES_COMPLEMENTARES,
 
   // VERBOS
+  ADICIONE: tiposDeSimbolos.ADICIONE,
   ATRIBUA: tiposDeSimbolos.ATRIBUA, // TODO: verificar se é possível agrupar verbos e atribuições em um único grupo.
   CONVERTA: tiposDeSimbolos.CONVERTA,
+  DIVIDA: tiposDeSimbolos.DIVIDA,
   ESCREVA: tiposDeSimbolos.ESCREVA,
+  MULTIPLIQUE: tiposDeSimbolos.MULTIPLIQUE,
+  SUBTRAIA: tiposDeSimbolos.SUBTRAIA,
   DIGA: tiposDeSimbolos.VERBOS,
   É: tiposDeSimbolos.VERBOS,
   ESTÁ: tiposDeSimbolos.VERBOS,

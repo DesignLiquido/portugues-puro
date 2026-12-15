@@ -1,8 +1,10 @@
 import { AcessoPossessivo } from "../construtos/acesso-possessivo";
+import { Binario, OperadorAritmetico } from "../construtos/binario";
 import { Condicao, OperadorCondicao } from "../construtos/condicao";
 import { Construto } from "../construtos/construto";
 import { Literal } from "../construtos/literal";
 import { ReferenciaContexto } from "../construtos/referencia-contexto";
+import { Unario } from "../construtos/unario";
 import { Atribua } from "../declaracoes/atribua";
 import { Axioma } from "../declaracoes/axioma";
 import { Itere, Pare, Reitere, Retorne } from "../declaracoes/controle-fluxo";
@@ -10,6 +12,7 @@ import { Converta } from "../declaracoes/converta";
 import { Declaracao } from "../declaracoes/declaracao";
 import { Escreva } from "../declaracoes/escreva";
 import { CampoEstrutura, Estrutura } from "../declaracoes/estrutura";
+import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
 import { Se } from "../declaracoes/se";
 import { Simbolo } from "../simbolo";
 import { ErroAvaliadorSintatico } from "./erro-avaliador-sintatico";
@@ -35,12 +38,24 @@ const iniciosDeValor = [
     tiposDeSimbolos.NÚMERO,
     tiposDeSimbolos.TEXTO,
     tiposDeSimbolos.HEXADECIMAL,
-    tiposDeSimbolos.LÓGICOS
+    tiposDeSimbolos.LÓGICOS,
+    tiposDeSimbolos.SUBTRAÇÃO
 ];
+
+/** Operadores aritméticos de uma palavra. "dividido por" é tratado à parte. */
+const operadoresDeUmaPalavra: { [lexema: string]: OperadorAritmetico } = {
+    mais: 'mais',
+    menos: 'menos',
+    vezes: 'vezes',
+};
 
 /** Declarações permitidas no corpo de um "Se". */
 const declaracoesPermitidasEmCondicao = [
+    tiposDeSimbolos.ADICIONE,
     tiposDeSimbolos.ATRIBUA,
+    tiposDeSimbolos.DIVIDA,
+    tiposDeSimbolos.MULTIPLIQUE,
+    tiposDeSimbolos.SUBTRAIA,
     tiposDeSimbolos.CONVERTA,
     tiposDeSimbolos.ESCREVA,
     tiposDeSimbolos.PARE,
@@ -149,6 +164,30 @@ export class AvaliadorSintatico {
     }
 
     /**
+     * Verifica se o símbolo atual é um operador aritmético em posição de operador,
+     * isto é, seguido de um valor: "o número MAIS 1", "a largura DIVIDIDA POR 2".
+     * Assim, "mais", "menos" e "vezes" ainda podem fazer parte de nomes,
+     * como em "a quantidade de vezes".
+     * @returns O operador e a quantidade de símbolos que ele ocupa, ou `undefined`.
+     */
+    private operadorAritmeticoAtual(): { operador: OperadorAritmetico, simbolos: number } | undefined {
+        if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR)) return undefined;
+
+        const lexema = this.lexemaAtual();
+        const seguinte = this.simboloSeguinte();
+
+        if (lexema in operadoresDeUmaPalavra && seguinte !== undefined && iniciosDeValor.includes(seguinte.tipo)) {
+            return { operador: operadoresDeUmaPalavra[lexema], simbolos: 1 };
+        }
+
+        if (['dividido', 'dividida', 'divididos', 'divididas'].includes(lexema) && seguinte?.lexema.toLowerCase() === 'por') {
+            return { operador: 'dividido por', simbolos: 2 };
+        }
+
+        return undefined;
+    }
+
+    /**
      * Lê um nome composto por uma ou mais palavras: "número", "coordenada X",
      * "cursor da coluna", "caixa de texto".
      * @param pararEmConjuncao Em listas de campos, para a leitura no "e" que antecede o próximo campo.
@@ -157,6 +196,7 @@ export class AvaliadorSintatico {
         const palavras: Simbolo[] = [];
         while (this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR)) {
             if (pararEmConjuncao && this.simboloAtualEConjuncaoSeparadora()) break;
+            if (this.operadorAritmeticoAtual()) break;
             palavras.push(this.avancarEDevolverAnterior());
         }
 
@@ -232,19 +272,125 @@ export class AvaliadorSintatico {
         return new Literal(new Simbolo(simbolo.tipo, simbolo.lexema, simbolo.lexema.toLowerCase() === 'sim', simbolo.linha));
     }
 
+    private simboloAtualIniciaValor(): boolean {
+        return this.verificarTipoSimboloAtualEUmDe(iniciosDeValor);
+    }
+
+    /**
+     * Um termo de uma expressão: literal, "sim"/"não", referência ao contexto,
+     * ou qualquer um destes precedido do sinal negativo.
+     */
+    private termo(mensagemDeErro: string, pararEmConjuncao: boolean): Construto {
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.SUBTRAÇÃO)) {
+            const sinal = this.avancarEDevolverAnterior();
+            return new Unario(sinal.linha, this.termo(mensagemDeErro, pararEmConjuncao));
+        }
+
+        if (this.verificarTipoSimboloAtualEUmDe([tiposDeSimbolos.NÚMERO, tiposDeSimbolos.TEXTO, tiposDeSimbolos.HEXADECIMAL])) {
+            return new Literal(this.avancarEDevolverAnterior());
+        }
+
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.LÓGICOS)) {
+            return this.literalLogico();
+        }
+
+        return this.referencia(mensagemDeErro, pararEmConjuncao);
+    }
+
+    /**
+     * Uma expressão: termos ligados por "mais", "menos", "vezes" e "dividido por",
+     * avaliados da esquerda para a direita, sem precedência, como em Plain English.
+     */
+    private expressao(mensagemDeErro: string, pararEmConjuncao: boolean = false): Construto {
+        return this.continuarExpressao(this.termo(mensagemDeErro, pararEmConjuncao), mensagemDeErro, pararEmConjuncao);
+    }
+
+    private continuarExpressao(esquerda: Construto, mensagemDeErro: string, pararEmConjuncao: boolean): Construto {
+        let operador = this.operadorAritmeticoAtual();
+        while (operador) {
+            const simboloOperador = this.simboloAtual();
+            this.atual += operador.simbolos;
+            const direita = this.termo(`Esperado um valor após "${simboloOperador.lexema}".`, pararEmConjuncao);
+            esquerda = new Binario(simboloOperador.linha, esquerda, operador.operador, direita);
+            operador = this.operadorAritmeticoAtual();
+        }
+
+        return esquerda;
+    }
+
+    /**
+     * O alvo de uma operação aritmética, que precisa ser uma referência a um
+     * conceito ou campo: "o contador", "a largura desta caixa".
+     */
+    private alvoAritmetico(verbo: Simbolo): ReferenciaContexto | AcessoPossessivo {
+        return this.referencia(`Esperado o conceito que recebe o resultado de "${verbo.lexema}", como "o contador".`);
+    }
+
+    /**
+     * Adicione <expressão> para <alvo>.
+     * Subtraia <expressão> desde <alvo>.
+     * Multiplique <alvo> por <expressão>.
+     * Divida <alvo> por <expressão>.
+     */
+    private declaracaoOperacaoAritmetica(): OperacaoAritmetica {
+        const verbo = this.avancarEDevolverAnterior();
+        const mensagemOperando = `Esperado um valor após "${verbo.lexema}".`;
+
+        switch (verbo.tipo) {
+            case tiposDeSimbolos.ADICIONE: {
+                const operando = this.expressao(mensagemOperando);
+                this.consumir(tiposDeSimbolos.PARA, `Esperado "para" após o valor em "${verbo.lexema}". Ex.: "Adicione 1 para o contador."`);
+                const alvo = this.alvoAritmetico(verbo);
+                this.consumirFimDeDeclaracao();
+                return new OperacaoAritmetica(verbo.linha, 'adicione', alvo, operando);
+            }
+            case tiposDeSimbolos.SUBTRAIA: {
+                const operando = this.expressao(mensagemOperando);
+                if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.INFORMAÇÕES_COMPLEMENTARES) || this.lexemaAtual() !== 'desde') {
+                    throw this.erro(this.simboloAtual(), `Esperado "desde" após o valor em "${verbo.lexema}". Ex.: "Subtraia 1 desde o contador."`);
+                }
+                this.avancarEDevolverAnterior();
+                const alvo = this.alvoAritmetico(verbo);
+                this.consumirFimDeDeclaracao();
+                return new OperacaoAritmetica(verbo.linha, 'subtraia', alvo, operando);
+            }
+            default: {
+                const nomeVerbo = verbo.tipo === tiposDeSimbolos.MULTIPLIQUE ? 'multiplique' : 'divida';
+                const alvo = this.alvoAritmetico(verbo);
+                const operando = this.operandoAposPor(verbo);
+                this.consumirFimDeDeclaracao();
+                return new OperacaoAritmetica(verbo.linha, nomeVerbo, alvo, operando);
+            }
+        }
+    }
+
+    /**
+     * O valor depois de "por", ou de "pelo"/"pela", que funcionam como o artigo
+     * da referência seguinte: "por 10", "pela altura", "pelo denominador desta fração".
+     */
+    private operandoAposPor(verbo: Simbolo): Construto {
+        const exemplo = verbo.tipo === tiposDeSimbolos.MULTIPLIQUE ? 'Multiplique o número por 10.' : 'Divida o número por 2.';
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.PREPOSIÇÕES) && this.lexemaAtual() === 'por') {
+            this.avancarEDevolverAnterior();
+            return this.expressao(`Esperado um valor após "por".`);
+        }
+
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.CONTRAÇÕES) && ['pelo', 'pela', 'pelos', 'pelas'].includes(this.lexemaAtual())) {
+            const contracao = this.avancarEDevolverAnterior();
+            const mensagem = `Esperado um valor após "${contracao.lexema}".`;
+            return this.continuarExpressao(this.restoReferencia(contracao), mensagem, false);
+        }
+
+        throw this.erro(this.simboloAtual(), `Esperado "por" após o alvo de "${verbo.lexema}". Ex.: "${exemplo}"`);
+    }
+
     private declaracaoAtribua(): Atribua {
         const simboloInicial = this.avancarEDevolverAnterior();
 
-        let valor: Construto;
-        if (this.verificarTipoSimboloAtualEUmDe([tiposDeSimbolos.HEXADECIMAL, tiposDeSimbolos.NÚMERO, tiposDeSimbolos.TEXTO])) {
-            valor = new Literal(this.avancarEDevolverAnterior());
-        } else if (this.verificarTipoSimboloAtual(tiposDeSimbolos.LÓGICOS)) {
-            valor = this.literalLogico();
-        } else if (this.verificarTipoSimboloAtualEUmDe(artigosEPronomes)) {
-            valor = this.referencia(`Esperado um literal ou uma referência ao contexto após "Atribua".`);
-        } else {
+        if (!this.simboloAtualIniciaValor()) {
             throw this.erro(this.simboloAtual(), `Esperado um literal ou uma referência ao contexto após "Atribua".`);
         }
+        const valor = this.expressao(`Esperado um literal ou uma referência ao contexto após "Atribua".`);
 
         this.consumir(tiposDeSimbolos.PARA, `Esperado um símbolo do grupo 'PARA' após literal ou identificador em declaração "Atribua".`);
         // Atribua 123 para um número.
@@ -388,14 +534,14 @@ export class AvaliadorSintatico {
     private declaracaoEscreva(): Escreva {
         const simboloEscreva = this.avancarEDevolverAnterior();
 
-        let construtoArgumento: Construto;
-        if (this.verificarTipoSimboloAtualEUmDe([tiposDeSimbolos.TEXTO, tiposDeSimbolos.NÚMERO])) {
-            construtoArgumento = new Literal(this.avancarEDevolverAnterior());
-        } else if (this.verificarTipoSimboloAtualEUmDe([tiposDeSimbolos.ARTIGOS_DEFINIDOS, tiposDeSimbolos.PRONOMES_DEMONSTRATIVOS_2A_PESSOA])) {
-            construtoArgumento = this.referencia(`Esperado ou um literal de texto, ou uma referência ao contexto, após "Escreva".`);
-        } else {
-            throw this.erro(this.simboloAtual(), `Esperado ou um literal de texto, ou uma referência ao contexto, após "Escreva".`);
+        const mensagemDeErro = `Esperado ou um literal de texto, ou uma referência ao contexto, após "Escreva".`;
+        if (!this.verificarTipoSimboloAtualEUmDe([
+            tiposDeSimbolos.TEXTO, tiposDeSimbolos.NÚMERO, tiposDeSimbolos.SUBTRAÇÃO,
+            tiposDeSimbolos.ARTIGOS_DEFINIDOS, tiposDeSimbolos.PRONOMES_DEMONSTRATIVOS_2A_PESSOA
+        ])) {
+            throw this.erro(this.simboloAtual(), mensagemDeErro);
         }
+        const construtoArgumento = this.expressao(mensagemDeErro);
 
         this.consumirFimDeDeclaracao();
 
@@ -406,15 +552,7 @@ export class AvaliadorSintatico {
      * Um valor em uma condição: literal, "sim"/"não" ou referência ao contexto.
      */
     private valorCondicao(): Construto {
-        if (this.verificarTipoSimboloAtualEUmDe([tiposDeSimbolos.NÚMERO, tiposDeSimbolos.TEXTO, tiposDeSimbolos.HEXADECIMAL])) {
-            return new Literal(this.avancarEDevolverAnterior());
-        }
-
-        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.LÓGICOS)) {
-            return this.literalLogico();
-        }
-
-        return this.referencia(`Esperado um valor ou uma referência ao contexto na condição.`, true);
+        return this.expressao(`Esperado um valor ou uma referência ao contexto na condição.`, true);
     }
 
     /**
@@ -428,7 +566,8 @@ export class AvaliadorSintatico {
         const seguidoDeNome = seguinte?.tipo === tiposDeSimbolos.IDENTIFICADOR;
 
         if (['ao', 'à', 'aos', 'do', 'da', 'dos', 'das'].includes(lexema) && seguidoDeNome) {
-            return this.restoReferencia(this.avancarEDevolverAnterior(), true);
+            const referencia = this.restoReferencia(this.avancarEDevolverAnterior(), true);
+            return this.continuarExpressao(referencia, `Esperado um valor na condição.`, true);
         }
 
         // "a" e "de" como preposições antes de um literal: "igual a 5", "diferente de 5".
@@ -581,6 +720,11 @@ export class AvaliadorSintatico {
                 return this.declaracaoDefinicaoTipo();
             case tiposDeSimbolos.SE:
                 return this.declaracaoSe();
+            case tiposDeSimbolos.ADICIONE:
+            case tiposDeSimbolos.SUBTRAIA:
+            case tiposDeSimbolos.MULTIPLIQUE:
+            case tiposDeSimbolos.DIVIDA:
+                return this.declaracaoOperacaoAritmetica();
             case tiposDeSimbolos.ITERE:
             case tiposDeSimbolos.REITERE:
             case tiposDeSimbolos.PARE:

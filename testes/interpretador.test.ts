@@ -303,6 +303,115 @@ describe('Se e repetições', () => {
             });
         });
 
+describe('Aritmética', () => {
+            async function executar(linhas: string[]): Promise<string[]> {
+                const saidas: string[] = [];
+                interpretador.funcaoDeRetorno = (saida: string) => saidas.push(saida);
+                const resultadoLexador = lexador.mapear(linhas);
+                expect(resultadoLexador.erros).toHaveLength(0);
+                const declaracoes = avaliadorSintatico.analisar(resultadoLexador.simbolos);
+                await interpretador.interpretar(declaracoes);
+                return saidas;
+            }
+
+            it.each([
+                ['2 mais 3', '5'],
+                ['10 menos 4', '6'],
+                ['6 vezes 7', '42'],
+                ['20 dividido por 4', '5'],
+                ['7 dividido por 2', '3.5'],
+                ['10 menos 1 vezes 2', '18'],  // (10 - 1) * 2, da esquerda para a direita
+                ['2 mais 3 vezes 4', '20'],    // (2 + 3) * 4
+                ['-5 mais 2', '-3'],
+                ['- o número', '-8'],
+                ['o número vezes o número menos 4', '60'],
+            ])('"Escreva %s." escreve %s', async (expressao, esperado) => {
+                const saidas = await executar([
+                    'Atribua 8 para um número.',
+                    `Escreva ${expressao}.`,
+                ]);
+                expect(interpretador.erros).toHaveLength(0);
+                expect(saidas).toEqual([esperado]);
+            });
+
+            it('Comandos aritméticos alteram o conceito', async () => {
+                const saidas = await executar([
+                    'Atribua 10 para um número.',
+                    'Adicione 5 para o número.',
+                    'Escreva o número.',
+                    'Subtraia 3 desde o número.',
+                    'Escreva o número.',
+                    'Multiplique o número por 2.',
+                    'Escreva o número.',
+                    'Divida o número por 4.',
+                    'Escreva o número.',
+                ]);
+                expect(interpretador.erros).toHaveLength(0);
+                expect(saidas).toEqual(['15', '12', '24', '6']);
+            });
+
+            it('Comandos aritméticos em campos de estrutura, com expressões e "pela"', async () => {
+                const saidas = await executar([
+                    'Uma caixa é uma estrutura com uma largura, uma altura e uma margem.',
+                    'Uma largura é um número.',
+                    'Uma altura é um número.',
+                    'Uma margem é um número.',
+                    'Atribua 4 para a altura desta caixa.',
+                    'Atribua 2 para a margem desta caixa.',
+                    'Adicione a altura desta caixa vezes 3 para a largura desta caixa.',
+                    'Divida a largura desta caixa pela margem desta caixa.',
+                    'Escreva a largura desta caixa.',
+                ]);
+                expect(interpretador.erros).toHaveLength(0);
+                expect(saidas).toEqual(['6']);
+            });
+
+            it('Conceitos de tipo numérico começam em 0', async () => {
+                const saidas = await executar([
+                    'Um contador é um número.',
+                    'Adicione 1 para o contador.',
+                    'Escreva o contador.',
+                ]);
+                expect(interpretador.erros).toHaveLength(0);
+                expect(saidas).toEqual(['1']);
+            });
+
+            it('Contagem com Itere, Reitere e Pare', async () => {
+                const saidas = await executar([
+                    'Um contador é um número.',
+                    'Itere.',
+                    '  Adicione 1 para o contador.',
+                    '  Se o contador for maior do que 3, pare.',
+                    '  Escreva o contador vezes 10.',
+                    'Reitere.',
+                    'Escreva "fim".',
+                ]);
+                expect(interpretador.erros).toHaveLength(0);
+                expect(saidas).toEqual(['10', '20', '30', 'fim']);
+            });
+
+            it('Divisão por zero gera erro', async () => {
+                await executar(['Atribua 1 para um número.', 'Divida o número por 0.']);
+                expect(interpretador.erros.length).toBeGreaterThan(0);
+                expect(interpretador.erros[0].erroInterno.message).toBe('Divisão por zero.');
+            });
+
+            it('Conceito sem valor numérico gera erro com uma dica', async () => {
+                await executar(['Adicione 1 para o total.']);
+                expect(interpretador.erros.length).toBeGreaterThan(0);
+                expect(interpretador.erros[0].erroInterno.message).toBe(
+                    '"total" não é um número, então não pode ser usado em "adicione". ' +
+                    'Atribua um número a "total" antes, ou declare o seu tipo, como em "Um total é um número."'
+                );
+            });
+
+            it('Texto em aritmética gera erro', async () => {
+                await executar(['Atribua "abc" para um texto.', 'Escreva o texto mais 1.']);
+                expect(interpretador.erros.length).toBeGreaterThan(0);
+                expect(interpretador.erros[0].erroInterno.message).toBe('"texto" não é um número, então não pode ser usado em "mais".');
+            });
+        });
+
         it.skip('"Atribua $4D2 para um número hexadecimal."', async () => {
             let retornoSaida: string = '';
             const funcaoDeRetorno = (saida: string) => retornoSaida = saida;

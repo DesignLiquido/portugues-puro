@@ -263,6 +263,9 @@ export class Lexador {
             case ';':
                 this.adicionarSímboloDeUmCaractere(tiposDeSimbolos.PONTO_E_VÍRGULA);
                 break;
+            case '-': // Sinal negativo: "-1", "- o número".
+                this.adicionarSímboloDeUmCaractere(tiposDeSimbolos.SUBTRAÇÃO);
+                break;
             case '/':
                 this.adicionarSímboloDeUmCaractere(tiposDeSimbolos.BARRA);
                 break;
