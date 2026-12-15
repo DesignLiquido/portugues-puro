@@ -56,6 +56,41 @@ describe('Lexador', () => {
             expect(resultado.simbolos[3].linha).toBe(3);
         });
 
+        describe('Qualificadores', () => {
+            it('Um qualificador é um único símbolo, com o texto interno normalizado como literal', () => {
+                const resultado = lexador.mapear(["Centralize a caixa (  Horizontal  Mente )."]);
+                expect(resultado.erros).toHaveLength(0);
+                const qualificador = resultado.simbolos[3];
+                expect(qualificador.tipo).toBe('QUALIFICADOR');
+                expect(qualificador.lexema).toBe('(  Horizontal  Mente )');
+                expect(qualificador.literal).toBe('horizontal mente');
+                expect(resultado.simbolos[4].lexema).toBe('.');
+            });
+
+            it('Parênteses aninhados e pontuação dentro do qualificador', () => {
+                const resultado = lexador.mapear(["Verifique (tipo 1 - 's (inglês))."]);
+                expect(resultado.erros).toHaveLength(0);
+                expect(resultado.simbolos[1].literal).toBe("tipo 1 - 's (inglês)");
+            });
+
+            it('Qualificador no fim da linha', () => {
+                const resultado = lexador.mapear(["Rotina para que se pule (alto):", "  Retorne."]);
+                expect(resultado.erros).toHaveLength(0);
+                expect(resultado.simbolos[5].tipo).toBe('QUALIFICADOR');
+                expect(resultado.simbolos[6].tipo).toBe('DOIS_PONTOS');
+            });
+
+            it('Qualificador não finalizado na mesma linha gera erro', () => {
+                const resultado = lexador.mapear(["Pule (alto", "baixo)."]);
+                expect(resultado.erros.map(e => e.mensagem)).toContain('Qualificador não finalizado: esperado ")" na mesma linha.');
+            });
+
+            it('")" sem "(" gera erro', () => {
+                const resultado = lexador.mapear(["Pule alto)."]);
+                expect(resultado.erros.map(e => e.mensagem)).toContain('Parêntese ")" sem o "(" correspondente.');
+            });
+        });
+
         describe('Comentários', () => {
             it('Comentário de linha inteira', () => {
                 const resultado = lexador.mapear(["\\ Isto é um comentário.", "Uma contagem é um número."]);

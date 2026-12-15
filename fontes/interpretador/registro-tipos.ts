@@ -24,7 +24,7 @@ export const TIPO_ESTRUTURA = Symbol('tipo da estrutura');
  * Palavras que distinguem conceitos do mesmo tipo e não fazem parte do nome do tipo:
  * "um segundo número" e "um outro número" são números.
  */
-const distintivos = new Set([
+export const distintivos = new Set([
     'segundo', 'segunda', 'terceiro', 'terceira', 'quarto', 'quarta', 'quinto', 'quinta', 'outro', 'outra'
 ]);
 

@@ -241,6 +241,40 @@ export class Lexador {
         this.avançar(); // Consome o ']'.
     }
 
+    /**
+     * Qualificadores ficam entre parênteses e fazem parte do cabeçalho de uma rotina,
+     * como em "Rotina para que se centralize uma caixa dentro de uma segunda caixa (horizontalmente):".
+     * Podem conter parênteses aninhados e terminam na mesma linha.
+     * O literal é o texto interno normalizado, usado para comparar cabeçalhos e chamadas.
+     */
+    private analisarQualificador(): void {
+        const linha = this.codigo[this.linha];
+        let profundidade = 0;
+        let fim = this.atual;
+        for (; fim < linha.length; fim++) {
+            if (linha[fim] === '(') profundidade++;
+            if (linha[fim] === ')') profundidade--;
+            if (profundidade === 0) break;
+        }
+
+        if (profundidade !== 0) {
+            this.erros.push({
+                linha: this.linha + 1,
+                caractere: '(',
+                mensagem: 'Qualificador não finalizado: esperado ")" na mesma linha.',
+            } as ErroLexador);
+            this.atual = linha.length;
+            this.passarParaProximaLinhaSeNecessario();
+            return;
+        }
+
+        const texto = linha.substring(this.atual, fim + 1);
+        const normalizado = texto.slice(1, -1).trim().replace(/\s+/g, ' ').toLowerCase();
+        this.simbolos.push(new Simbolo(tiposDeSimbolos.QUALIFICADOR, texto, normalizado, this.linha + 1, this.inicioSimbolo));
+        this.atual = fim + 1;
+        this.passarParaProximaLinhaSeNecessario();
+    }
+
     private analisarCaractereAtual(): void {
         const caractere = this.codigo[this.linha][this.atual];
 
@@ -253,6 +287,17 @@ export class Lexador {
                 break;
             case '[':
                 this.ignorarObservacao();
+                break;
+            case '(':
+                this.analisarQualificador();
+                break;
+            case ')':
+                this.erros.push({
+                    linha: this.linha + 1,
+                    caractere: ')',
+                    mensagem: 'Parêntese ")" sem o "(" correspondente.',
+                } as ErroLexador);
+                this.avançar();
                 break;
             case '.':
                 this.adicionarSímboloDeUmCaractere(tiposDeSimbolos.PONTO);

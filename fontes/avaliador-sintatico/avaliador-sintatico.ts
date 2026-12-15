@@ -22,6 +22,7 @@ import { Simbolo } from "../simbolo";
 import { ErroAvaliadorSintatico } from "./erro-avaliador-sintatico";
 
 import tiposDeSimbolos from "../tipos-de-simbolos";
+import { distintivos } from "../interpretador/registro-tipos";
 
 /**
  * Contrações que indicam posse: "a largura DESTA caixa".
@@ -68,6 +69,9 @@ const declaracoesPermitidasEmCondicao = [
     tiposDeSimbolos.DIGA,
     tiposDeSimbolos.IDENTIFICADOR // Chamadas de rotinas.
 ];
+
+/** Tipos primitivos, conhecidos antes de qualquer definição. */
+const tiposPrimitivos = ['número', 'byte', 'string', 'texto', 'caractere', 'sinalizador', 'estrutura'];
 
 /** Palavras que iniciam um cabeçalho de rotina, antes de "para que se". */
 const iniciosDeCabecalho = ['rotina', 'função', 'procedimento'];
@@ -123,6 +127,8 @@ export class AvaliadorSintatico {
      * "pinte uma espiral regressivamente", o nome do argumento é só "espiral".
      */
     private palavrasDeParada: Set<string> = new Set();
+    /** Nomes de tipos primitivos e definidos pelo programa, coletados antes da análise. */
+    private tiposConhecidos: Set<string> = new Set();
 
     constructor() {
         this.erros = [];
@@ -312,6 +318,14 @@ export class AvaliadorSintatico {
      * O tipo do terminador é guardado para que o corpo saiba onde termina.
      */
     private consumirFimDeDeclaracao(): Simbolo {
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.QUALIFICADOR)) {
+            throw this.erro(
+                this.simboloAtual(),
+                `Nenhuma rotina corresponde a esta frase com o qualificador ${this.simboloAtual().lexema}. ` +
+                `Qualificadores só podem aparecer em cabeçalhos de rotinas e nas chamadas a elas.`
+            );
+        }
+
         const terminador = this.consumirUmDe(
             [tiposDeSimbolos.PONTO, tiposDeSimbolos.PONTO_E_VÍRGULA],
             "Esperado ponto final para finalizar expressão."
@@ -862,6 +876,11 @@ export class AvaliadorSintatico {
                 continue;
             }
 
+            if (simbolo.tipo === tiposDeSimbolos.QUALIFICADOR) {
+                unidades.push({ tipo: 'qualificador', texto: this.avancarEDevolverAnterior().literal });
+                continue;
+            }
+
             unidades.push({ tipo: 'palavra', lexema: this.avancarEDevolverAnterior().lexema.toLowerCase() });
         }
 
@@ -891,7 +910,57 @@ export class AvaliadorSintatico {
             throw this.erro(this.simboloAtual(), `Esperado o nome do parâmetro.`);
         }
 
+        // Se o nome começa por um tipo conhecido, o parâmetro termina no tipo:
+        // em "uma caixa dentro de uma segunda caixa", os parâmetros são "caixa" e "segunda caixa",
+        // e "dentro de" são palavras fixas.
+        const tamanho = this.tamanhoDoTipoNoInicio(palavras.map(p => p.lexema.toLowerCase()));
+        if (tamanho > 0 && tamanho < palavras.length) {
+            this.atual -= palavras.length - tamanho;
+            return palavras.slice(0, tamanho);
+        }
+
         return palavras;
+    }
+
+    /**
+     * Quantas palavras do início do nome formam um tipo conhecido, contando
+     * distintivos como "segundo" e "outro" antes dele. Devolve 0 se nenhuma formar.
+     */
+    private tamanhoDoTipoNoInicio(palavras: string[]): number {
+        let inicio = 0;
+        while (inicio < palavras.length - 1 && distintivos.has(palavras[inicio])) inicio++;
+
+        for (let fim = palavras.length; fim > inicio; fim--) {
+            const candidato = palavras.slice(inicio, fim).join(' ');
+            if (this.tiposConhecidos.has(candidato) || (candidato.endsWith('s') && this.tiposConhecidos.has(candidato.slice(0, -1)))) {
+                return fim;
+            }
+        }
+
+        return 0;
+    }
+
+    /**
+     * Coleta os nomes dos tipos definidos no programa ("Uma caixa é ..."),
+     * para delimitar os nomes de parâmetros nos cabeçalhos.
+     */
+    private coletarTipos(): void {
+        this.tiposConhecidos = new Set(tiposPrimitivos);
+        for (let indice = 0; indice < this.simbolos.length; indice++) {
+            const simbolo = this.simbolos[indice];
+            if (simbolo.coluna !== 0 || simbolo.tipo !== tiposDeSimbolos.ARTIGOS_INDEFINIDOS) continue;
+
+            const palavras: string[] = [];
+            let atual = indice + 1;
+            while (this.simbolos[atual]?.tipo === tiposDeSimbolos.IDENTIFICADOR) {
+                palavras.push(this.lexemaEm(atual));
+                atual++;
+            }
+
+            if (palavras.length > 0 && this.simbolos[atual]?.tipo === tiposDeSimbolos.VERBOS) {
+                this.tiposConhecidos.add(palavras.join(' '));
+            }
+        }
     }
 
     /**
@@ -1006,6 +1075,13 @@ export class AvaliadorSintatico {
                 }
 
                 if (artigoPendente) return undefined;
+
+                if (unidade.tipo === 'qualificador') {
+                    const simbolo = this.simboloAtual();
+                    if (simbolo?.tipo !== tiposDeSimbolos.QUALIFICADOR || simbolo.literal !== unidade.texto) return undefined;
+                    this.avancarEDevolverAnterior();
+                    continue;
+                }
 
                 if (permitirNegacao && !negada && this.lexemaAtual() === 'não' && unidade.lexema in formasVerbais) {
                     this.avancarEDevolverAnterior();
@@ -1184,6 +1260,7 @@ export class AvaliadorSintatico {
         this.palavrasDeParada = new Set();
         let declaracoes: Declaracao[] = [];
 
+        this.coletarTipos();
         this.coletarRotinas();
 
         while (this.atual < this.simbolos.length) {

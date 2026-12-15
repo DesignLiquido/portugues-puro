@@ -376,6 +376,133 @@ describe('Rotinas', () => {
         });
     });
 
+    describe('Nomes de parâmetros', () => {
+        it('Um parâmetro que começa por um tipo conhecido termina no tipo', () => {
+            const [, rotina] = analisar([
+                'Uma caixa é uma estrutura com uma largura.',
+                'Rotina para que se centralize uma caixa dentro de uma segunda caixa:',
+                '  Retorne.'
+            ]);
+            expect(rotina.cabecalhos[0].parametros.map((p: any) => p.nome)).toEqual(['caixa', 'segunda caixa']);
+            expect(rotina.cabecalhos[0].unidades.map((u: any) => u.lexema ?? u.parametro.nome)).toEqual([
+                'centralize', 'caixa', 'dentro', 'de', 'segunda caixa'
+            ]);
+        });
+
+        it('Tipos primitivos também delimitam o parâmetro: "um número decimal" -> "número"', () => {
+            const [rotina] = analisar(['Rotina para que se mostre um número decimal:', '  Retorne.']);
+            expect(rotina.cabecalhos[0].parametros.map((p: any) => p.nome)).toEqual(['número']);
+        });
+
+        it('O tipo conhecido mais longo vence: "uma caixa de texto"', () => {
+            const [, , rotina] = analisar([
+                'Uma caixa é uma estrutura com uma largura.',
+                'Uma caixa de texto é uma caixa.',
+                'Rotina para que se limpe uma caixa de texto:',
+                '  Retorne.'
+            ]);
+            expect(rotina.cabecalhos[0].parametros.map((p: any) => p.nome)).toEqual(['caixa de texto']);
+        });
+
+        it('O corpo usa o nome delimitado do parâmetro', async () => {
+            const saidas = await executar([
+                'Uma caixa é uma estrutura com uma posição.',
+                'Uma posição é um número.',
+                'Rotina para que se alinhe uma caixa dentro de uma segunda caixa:',
+                '  Atribua a posição desta segunda caixa à posição desta caixa.',
+                'Atribua 5 à posição desta segunda caixa.',
+                'Alinhe a caixa dentro da segunda caixa.',
+                'Escreva a posição desta caixa.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['5']);
+        });
+    });
+
+    describe('Qualificadores', () => {
+        it('Fazem parte do cabeçalho', () => {
+            const [rotina] = analisar([
+                'Rotina para que se obtenha um byte desde uma string (regressivamente):',
+                '  Retorne.'
+            ]);
+            expect(rotina.cabecalhos[0].unidades.at(-1)).toEqual({ tipo: 'qualificador', texto: 'regressivamente' });
+        });
+
+        it('Distinguem rotinas com a mesma frase', async () => {
+            const saidas = await executar([
+                'Uma caixa é uma estrutura com uma posição X e uma posição Y.',
+                'Uma posição é um número.',
+                'Rotina para que se centralize uma caixa dentro de uma segunda caixa (horizontalmente):',
+                '  Atribua a posição X desta segunda caixa à posição X desta caixa.',
+                'Rotina para que se centralize uma caixa dentro de uma segunda caixa (verticalmente):',
+                '  Atribua a posição Y desta segunda caixa à posição Y desta caixa.',
+                'Atribua 5 à posição X desta segunda caixa.',
+                'Atribua 7 à posição Y desta segunda caixa.',
+                'Centralize a caixa dentro da segunda caixa (horizontalmente).',
+                'Escreva a caixa.',
+                'Centralize a caixa dentro da segunda caixa (verticalmente).',
+                'Escreva a caixa.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"posição x":5,"posição y":0}', '{"posição x":5,"posição y":7}']);
+        });
+
+        it('A comparação ignora maiúsculas e espaços extras', async () => {
+            const saidas = await executar([
+                'Rotina para que se pule (bem alto):',
+                '  Escreva "pulei".',
+                'Pule (  Bem   ALTO ).',
+            ]);
+            expect(saidas).toEqual(['pulei']);
+        });
+
+        it('Em funções usadas como condição', async () => {
+            const saidas = await executar([
+                "Função para que se determine se um texto é um possessivo (tipo 1 - 's):",
+                `  Se o texto for "'s", diga sim.`,
+                '  Diga não.',
+                `Se "'s" for um possessivo (tipo 1 - 's), escreva "possessivo".`,
+                `Se "x" não for um possessivo (tipo 1 - 's), escreva "não".`,
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['possessivo', 'não']);
+        });
+
+        it('No meio do cabeçalho', async () => {
+            const saidas = await executar([
+                'Rotina para que se mova um número (devagar) para um segundo número:',
+                '  Atribua o segundo número ao número.',
+                'Atribua 1 para um valor.',
+                'Mova o valor (devagar) para 9.',
+                'Escreva o valor.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['9']);
+        });
+
+        it('Chamada com qualificador diferente não corresponde', () => {
+            expect(erroSintatico([
+                'Rotina para que se pule (alto):',
+                '  Escreva "x".',
+                'Pule (baixo).',
+            ])).toMatch(/nenhuma rotina corresponde a "Pule \(baixo\)"/);
+        });
+
+        it('Chamada sem o qualificador do cabeçalho não corresponde', () => {
+            expect(erroSintatico([
+                'Rotina para que se pule (alto):',
+                '  Escreva "x".',
+                'Pule.',
+            ])).toMatch(/nenhuma rotina corresponde a "Pule"/);
+        });
+
+        it('Qualificador fora de uma chamada de rotina gera erro', () => {
+            expect(erroSintatico(['Escreva "x" (alto).'])).toMatch(
+                /Qualificadores só podem aparecer em cabeçalhos de rotinas e nas chamadas a elas/
+            );
+        });
+    });
+
     describe('Erros', () => {
         it.each([
             [['Pinte a caixa.'], /nenhuma rotina corresponde a "Pinte a caixa"/],

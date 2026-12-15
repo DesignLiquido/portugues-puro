@@ -9,12 +9,14 @@ export interface ParametroRotina {
 }
 
 /**
- * Uma parte de um cabeçalho: uma palavra fixa ("delimite", "para", "e")
- * ou um parâmetro ("um número", "uma segunda caixa").
+ * Uma parte de um cabeçalho: uma palavra fixa ("delimite", "para", "e"),
+ * um parâmetro ("um número", "uma segunda caixa") ou um qualificador
+ * ("(horizontalmente)"), que a chamada precisa repetir.
  */
 export type UnidadeCabecalho =
     | { tipo: 'palavra', lexema: string }
-    | { tipo: 'parametro', parametro: ParametroRotina };
+    | { tipo: 'parametro', parametro: ParametroRotina }
+    | { tipo: 'qualificador', texto: string };
 
 /**
  * Um cabeçalho de rotina, como
