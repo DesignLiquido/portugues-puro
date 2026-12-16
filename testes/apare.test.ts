@@ -2,6 +2,7 @@ import { Lexador } from "../fontes/lexador/lexador";
 import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
 import { Interpretador } from "../fontes/interpretador/interpretador";
 import { Apare } from "../fontes/declaracoes/apare";
+import { RemovaAspas } from "../fontes/declaracoes/remova-aspas";
 import { Remova } from "../fontes/declaracoes/listas";
 import { Chamada } from "../fontes/declaracoes/chamada";
 
@@ -177,6 +178,63 @@ describe('Aparar textos', () => {
         ])('"%s %s"', async (preparo, frase, mensagem) => {
             await executar([preparo, frase]);
             expect(mensagemDeErro()).toBe(mensagem);
+        });
+    });
+
+    describe('Remova as aspas', () => {
+        it.each([
+            ['Remova as aspas da string.', 'string'],
+            ['Remova as aspas dessa string.', 'string'],
+            ['Remova as aspas de uma string.', 'string'],
+            ['Remova as aspas desde o valor literal.', 'valor literal'],
+        ])('"%s"', (frase, alvo) => {
+            const [declaracao] = analisar([frase]);
+            expect(declaracao).toBeInstanceOf(RemovaAspas);
+            expect(declaracao.alvo.nome).toBe(alvo);
+        });
+
+        it('Campos de estruturas são aceitos como alvo', () => {
+            const [declaracao] = analisar(['Remova as aspas desses dados deste valor literal.']);
+            expect(declaracao.alvo.campo).toBe('dados');
+        });
+
+        it.each([
+            ['"abc"', 'abc'],
+            ['"diga ""olá"""', 'diga "olá"'],
+            ['""', ''],
+            ['"', ''],
+            ['abc', 'abc'], // Sem aspas no início, o texto fica como está.
+            ['', ''],
+            ['"abc', 'ab'], // Como na biblioteca original, o último caractere é tido como as aspas de fechamento.
+        ])('%s fica %s', async (citado, esperado) => {
+            const literal = '"' + citado.split('"').join('""') + '"';
+            const saidas = await executar([
+                `Atribua ${literal} para uma string.`,
+                'Remova as aspas da string.',
+                'Escreva "[" junto com a string junto com "]".',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual([`[${esperado}]`]);
+        });
+
+        it('Altera campos de estruturas', async () => {
+            const saidas = await executar([
+                'Uma ficha é uma estrutura com uma string denominada valor.',
+                'Atribua """42""" para o valor desta ficha.',
+                'Remova as aspas do valor desta ficha.',
+                'Escreva o valor desta ficha.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['42']);
+        });
+
+        it('Exige de que texto remover as aspas', () => {
+            expect(() => analisar(['Remova as aspas.'])).toThrow(/Esperado de que texto remover as aspas/);
+        });
+
+        it('Exige um texto', async () => {
+            await executar(['Atribua 5 para um número.', 'Remova as aspas do número.']);
+            expect(mensagemDeErro()).toBe('"número" não é um texto, então não é possível remover suas aspas.');
         });
     });
 });

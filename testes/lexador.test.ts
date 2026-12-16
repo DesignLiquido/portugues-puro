@@ -31,6 +31,24 @@ describe('Lexador', () => {
             expect(resultado.simbolos).toHaveLength(7);
         });
 
+        it.each([
+            ['Escreva "diga ""olá"" a todos".', 'diga "olá" a todos'],
+            ['Escreva """""".', '""'],
+            ['Escreva """".', '"'],
+            ['Escreva "".', ''],
+        ])('Aspas duplicadas são aspas do próprio texto: %s', (linha, valor) => {
+            const resultado = lexador.mapear([linha]);
+            expect(resultado.erros).toHaveLength(0);
+            expect(resultado.simbolos[1].literal).toBe(valor);
+            expect(resultado.simbolos[2].lexema).toBe('.');
+        });
+
+        it('Textos vazios seguidos de outros textos continuam separados', () => {
+            const resultado = lexador.mapear(['Escreva "" junto com "a".']);
+            expect(resultado.erros).toHaveLength(0);
+            expect(resultado.simbolos.filter(s => s.literal === '' || s.literal === 'a')).toHaveLength(2);
+        });
+
         it('Números não geram erros nem consomem o caractere seguinte', () => {
             const resultado = lexador.mapear(["Atribua 1 para um número."]);
             expect(resultado.erros).toHaveLength(0);

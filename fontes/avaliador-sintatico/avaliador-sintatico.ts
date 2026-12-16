@@ -29,6 +29,7 @@ import { Encontre } from "../declaracoes/encontre";
 import { AltereLetras } from "../declaracoes/altere-letras";
 import { Substitua } from "../declaracoes/substitua";
 import { Apare } from "../declaracoes/apare";
+import { RemovaAspas } from "../declaracoes/remova-aspas";
 import { Limpe } from "../declaracoes/limpe";
 import { Destrua } from "../declaracoes/destrua";
 import { Permute } from "../declaracoes/permute";
@@ -1831,10 +1832,17 @@ export class AvaliadorSintatico {
     }
 
     /** Remova <expressão> desde <referência>. */
-    private declaracaoRemova(): Remova | Apare {
+    private declaracaoRemova(): Remova | Apare | RemovaAspas {
         const verbo = this.avancarEDevolverAnterior();
         const frase = frasesDeAparar.find(f => f.palavras.every((palavra, i) => this.lexemaEm(this.atual + i) === palavra));
         if (frase) return this.declaracaoRemovaDeTexto(verbo, frase);
+        if (this.lexemaAtual() === 'as' && this.lexemaEm(this.atual + 1) === 'aspas') {
+            // "Remova as aspas da string."
+            this.atual += 2;
+            const alvo = this.textoAposDe(`Esperado de que texto remover as aspas, como em "Remova as aspas da string."`);
+            this.consumirFimDeDeclaracao();
+            return new RemovaAspas(verbo.linha, alvo);
+        }
 
         const item = this.expressao(`Esperado o item a remover após "${verbo.lexema}".`);
         if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.INFORMAÇÕES_COMPLEMENTARES) || this.lexemaAtual() !== 'desde') {

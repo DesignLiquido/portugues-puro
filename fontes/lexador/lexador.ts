@@ -175,7 +175,12 @@ export class Lexador {
     }
 
     private analisarTexto(delimitador = '"'): void {
-        while (this.codigo[this.linha][this.atual] !== delimitador && !this.éFinalDoCodigo()) {
+        while (!this.éFinalDoCodigo()) {
+            if (this.codigo[this.linha][this.atual] === delimitador) {
+                // Aspas duplicadas dentro do texto são uma aspa do próprio texto: "diga ""olá""".
+                if (delimitador !== '"' || this.codigo[this.linha][this.atual + 1] !== delimitador) break;
+                this.avançar();
+            }
             this.avançar();
         }
 
@@ -188,7 +193,8 @@ export class Lexador {
             return;
         }
 
-        const valor = this.codigo[this.linha].substring(this.inicioSimbolo + 1, this.atual);
+        let valor = this.codigo[this.linha].substring(this.inicioSimbolo + 1, this.atual);
+        if (delimitador === '"') valor = valor.split('""').join('"');
         this.adicionarSímbolo(tiposDeSimbolos.TEXTO, valor);
     }
 

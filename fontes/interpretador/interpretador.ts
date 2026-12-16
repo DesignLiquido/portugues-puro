@@ -20,6 +20,7 @@ import { Encontre } from "../declaracoes/encontre";
 import { AltereLetras } from "../declaracoes/altere-letras";
 import { Substitua } from "../declaracoes/substitua";
 import { Apare } from "../declaracoes/apare";
+import { RemovaAspas } from "../declaracoes/remova-aspas";
 import { Limpe } from "../declaracoes/limpe";
 import { Destrua } from "../declaracoes/destrua";
 import { Permute } from "../declaracoes/permute";
@@ -666,6 +667,33 @@ export class Interpretador implements VisitanteComumInterface {
         }
 
         await this.atribuirAoAlvo(declaracao.alvo, convertido, declaracao.linha);
+        return null;
+    }
+
+    async visitarDeclaracaoRemovaAspas(declaracao: RemovaAspas): Promise<any> {
+        const texto = await this.avaliar(declaracao.alvo);
+        if (typeof texto !== 'string') {
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `"${this.descrever(declaracao.alvo)}" não é um texto, então não é possível remover suas aspas.`,
+                declaracao.linha
+            );
+        }
+        if (!texto.startsWith('"')) return null;
+        if (declaracao.alvo instanceof AcessoPossessivo) {
+            const dono = await this.avaliarDonoDoCampo(declaracao.alvo);
+            this.exigirCampoAlteravel(declaracao.alvo, dono, this.chaveCampo(dono, declaracao.alvo.campo), 'alterado', declaracao.linha);
+        }
+
+        // Como na biblioteca original: o último caractere é tido como as aspas de fechamento,
+        // e cada par de aspas no meio vira uma só.
+        let resultado = '';
+        for (let indice = 1; indice < texto.length - 1; indice++) {
+            resultado += texto[indice];
+            if (texto[indice] === '"') indice++;
+        }
+
+        await this.atribuirAoAlvo(declaracao.alvo, resultado, declaracao.linha);
         return null;
     }
 
