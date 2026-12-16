@@ -25,6 +25,7 @@ import tiposDeSimbolos from "../tipos-de-simbolos";
 import { distintivos, pluraisDoTipo } from "../interpretador/registro-tipos";
 import { Acrescente, Anteponha, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../declaracoes/listas";
 import { Esvazie } from "../declaracoes/esvazie";
+import { Encontre } from "../declaracoes/encontre";
 import { Limpe } from "../declaracoes/limpe";
 import { Destrua } from "../declaracoes/destrua";
 import { Permute } from "../declaracoes/permute";
@@ -1351,6 +1352,39 @@ export class AvaliadorSintatico {
         return new Preserve(verbo.linha, referencia);
     }
 
+    /** Encontre <alvo> em|na|no <texto> usando <trecho> [(regressivamente)]. */
+    private declaracaoEncontre(): Encontre {
+        const verbo = this.avancarEDevolverAnterior();
+        const exemplo = `Ex.: "Encontre uma posição na string usando ",".".`;
+        const alvo = this.referencia(`Esperado o que recebe a posição após "${verbo.lexema}". ${exemplo}`);
+
+        let texto: Construto;
+        const mensagemTexto = `Esperado o texto em que procurar. ${exemplo}`;
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.PREPOSIÇÕES) && this.lexemaAtual() === 'em') {
+            this.avancarEDevolverAnterior();
+            texto = this.expressao(mensagemTexto);
+        } else if (this.verificarTipoSimboloAtual(tiposDeSimbolos.CONTRAÇÕES) && ['na', 'no', 'nas', 'nos', 'numa', 'num'].includes(this.lexemaAtual())) {
+            texto = this.continuarExpressao(this.restoReferencia(this.avancarEDevolverAnterior()), mensagemTexto, false);
+        } else {
+            throw this.erro(this.simboloAtual(), `Esperado "em", "na" ou "no" e o texto em que procurar. ${exemplo}`);
+        }
+
+        if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.INFORMAÇÕES_COMPLEMENTARES) || this.lexemaAtual() !== 'usando') {
+            throw this.erro(this.simboloAtual(), `Esperado "usando" e o trecho a procurar. ${exemplo}`);
+        }
+        this.avancarEDevolverAnterior();
+        const trecho = this.expressao(`Esperado o trecho a procurar após "usando". ${exemplo}`);
+
+        let regressivamente = false;
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.QUALIFICADOR) && this.simboloAtual().literal === 'regressivamente') {
+            this.avancarEDevolverAnterior();
+            regressivamente = true;
+        }
+
+        this.consumirFimDeDeclaracao();
+        return new Encontre(verbo.linha, alvo, texto, trecho, regressivamente);
+    }
+
     /** Permute <referência> com <referência>. */
     private declaracaoPermute(): Permute {
         const verbo = this.avancarEDevolverAnterior();
@@ -1534,7 +1568,7 @@ export class AvaliadorSintatico {
      * O comando é guardado para ser executado se nenhuma rotina aceitar os tipos dos argumentos.
      */
     private alternativaNativa(inicio: number, verbo: string): Declaracao | undefined {
-        if (!['converta', 'crie', 'acrescente', 'anteponha', 'remova', 'insira', 'esvazie', 'limpe', 'destrua', 'obtenha', 'classifique', 'subdivida', 'permute', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
+        if (!['converta', 'crie', 'acrescente', 'anteponha', 'remova', 'insira', 'esvazie', 'limpe', 'destrua', 'obtenha', 'classifique', 'subdivida', 'encontre', 'permute', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
             return undefined;
         }
 
@@ -1588,6 +1622,7 @@ export class AvaliadorSintatico {
                 if (verbo === 'obtenha') return this.declaracaoObtenha();
                 if (verbo === 'classifique') return this.declaracaoClassifique();
                 if (verbo === 'subdivida') return this.declaracaoSubdivida();
+                if (verbo === 'encontre') return this.declaracaoEncontre();
                 if (verbo === 'permute') return this.declaracaoPermute();
                 if (verbosDeProtecao.includes(verbo)) return this.declaracaoPreserve();
                 throw this.erro(

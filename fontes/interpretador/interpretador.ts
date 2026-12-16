@@ -16,6 +16,7 @@ import { Declaracao } from "../declaracoes/declaracao";
 import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
 import { Esvazie } from "../declaracoes/esvazie";
+import { Encontre } from "../declaracoes/encontre";
 import { Limpe } from "../declaracoes/limpe";
 import { Destrua } from "../declaracoes/destrua";
 import { Permute } from "../declaracoes/permute";
@@ -620,6 +621,46 @@ export class Interpretador implements VisitanteComumInterface {
         const original: Conceito = contexto[nome] ?? this.resolverConceito(declaracao.parametro);
         contexto[nomeOriginal] = original;
         contexto[nome] = { nome, valor: this.clonarValor(original.valor), tipo: original.tipo };
+        return null;
+    }
+
+    async visitarDeclaracaoEncontre(declaracao: Encontre): Promise<any> {
+        const texto = await this.avaliar(declaracao.texto);
+        if (typeof texto !== 'string') {
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `"${this.descrever(declaracao.texto)}" não é um texto, então não é possível procurar nele com "encontre".`,
+                declaracao.linha
+            );
+        }
+
+        const trecho = this.exigirTexto(await this.avaliar(declaracao.trecho), declaracao.trecho);
+        if (trecho === '') {
+            throw new ErroEmTempoDeExecucao(undefined, `O trecho a procurar não pode ser vazio.`, declaracao.linha);
+        }
+
+        // A posição precisa caber no alvo: um número, ou um conceito ainda sem tipo.
+        let tipoAlvo: string | undefined;
+        if (declaracao.alvo instanceof ReferenciaContexto) {
+            tipoAlvo = this.resolverConceito(declaracao.alvo).tipo;
+        } else {
+            const dono = await this.avaliarDonoDoCampo(declaracao.alvo);
+            const campo = this.tipos.campo(dono[TIPO_ESTRUTURA], this.chaveCampo(dono, declaracao.alvo.campo));
+            tipoAlvo = campo ? this.tipos.resolverPorPrefixo(campo.tipo ?? campo.nome)?.nome : undefined;
+        }
+        if (tipoAlvo && !['número', 'byte'].includes(this.tipos.raiz(tipoAlvo)?.nome ?? '')) {
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `"${this.descrever(declaracao.alvo)}" é do tipo "${tipoAlvo}" e não pode receber uma posição. ` +
+                `Use um número, como em "Encontre uma posição na string usando ",".".`,
+                declaracao.linha
+            );
+        }
+
+        // Posições contadas em caracteres, como em "Insira" e em "a quantidade de caracteres".
+        const indice = declaracao.regressivamente ? texto.lastIndexOf(trecho) : texto.indexOf(trecho);
+        const posicao = indice + 1; // indexOf devolve -1 quando não encontra: a posição fica 0.
+        await this.atribuirAoAlvo(declaracao.alvo, posicao, declaracao.linha);
         return null;
     }
 
@@ -1484,6 +1525,12 @@ export class Interpretador implements VisitanteComumInterface {
     }
 
     async visitarExpressaoAcessoPossessivo(expressao: AcessoPossessivo): Promise<any> {
+        // "a quantidade de caracteres desta string": o tamanho de um texto.
+        if (expressao.campo === 'quantidade de caracteres') {
+            const dono = await this.avaliar(expressao.dono);
+            if (typeof dono === 'string') return dono.length;
+        }
+
         const dono = await this.avaliarDonoDoCampo(expressao);
         return dono[this.chaveCampo(dono, expressao.campo)];
     }

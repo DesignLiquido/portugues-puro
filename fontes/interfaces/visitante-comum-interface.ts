@@ -12,6 +12,7 @@ import { Converta } from "../declaracoes/converta";
 import { Itere, Pare, Reitere, Retorne } from "../declaracoes/controle-fluxo";
 import { Destrua } from "../declaracoes/destrua";
 import { Diga } from "../declaracoes/diga";
+import { Encontre } from "../declaracoes/encontre";
 import { Escreva } from "../declaracoes/escreva";
 import { Esvazie } from "../declaracoes/esvazie";
 import { Estrutura } from "../declaracoes/estrutura";
@@ -38,6 +39,7 @@ export interface VisitanteComumInterface {
     visitarDeclaracaoCrie(declaracao: Crie): Promise<any>;
     visitarDeclaracaoDestrua(declaracao: Destrua): Promise<any>;
     visitarDeclaracaoDiga(declaracao: Diga): Promise<any>;
+    visitarDeclaracaoEncontre(declaracao: Encontre): Promise<any>;
     visitarDeclaracaoEscreva(declaracao: Escreva): Promise<any>;
     visitarDeclaracaoEsvazie(declaracao: Esvazie): Promise<any>;
     visitarDeclaracaoEstrutura(declaracao: Estrutura): Promise<any>;
