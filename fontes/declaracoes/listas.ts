@@ -65,6 +65,10 @@ export class Remova extends Declaracao {
  * antes ou depois de um item que já está nela:
  * "Insira o vértice aos vértices após o segundo vértice.",
  * "Insira a página às páginas antes dessa página selecionada."
+ *
+ * Em textos, a referência é a posição de um caractere, contada a partir de 1,
+ * ou um trecho, cuja primeira ocorrência marca o lugar:
+ * "Insira "-" para a string antes do caractere 3.", "Insira ", " para a saudação após "Olá"."
  */
 export class Insira extends Declaracao {
     valor: Construto;

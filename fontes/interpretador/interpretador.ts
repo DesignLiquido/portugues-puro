@@ -268,7 +268,9 @@ export class Interpretador implements VisitanteComumInterface {
     private descrever(construto: Construto): string {
         if (construto instanceof ReferenciaContexto) return construto.nome;
         if (construto instanceof AcessoPossessivo) return `${construto.campo} de ${this.descrever(construto.dono)}`;
-        if (construto instanceof Literal) return String(construto.valor);
+        if (construto instanceof Literal) {
+            return typeof construto.valor === 'boolean' ? (construto.valor ? 'sim' : 'não') : String(construto.valor);
+        }
         return 'a expressão';
     }
 
@@ -1023,6 +1025,41 @@ export class Interpretador implements VisitanteComumInterface {
     }
 
     /**
+     * "Insira" em textos: antes ou depois da posição de um caractere (a partir de 1)
+     * ou da primeira ocorrência de um trecho.
+     */
+    private async inserirEmTexto(declaracao: Insira, texto: string): Promise<null> {
+        const inserido = this.exigirTexto(await this.avaliar(declaracao.valor), declaracao.valor);
+        const referencia = await this.avaliar(declaracao.referencia);
+        const descricaoTexto = this.descrever(declaracao.alvo);
+        const erro = (mensagem: string) => new ErroEmTempoDeExecucao(undefined, mensagem, declaracao.linha);
+
+        let indice: number;
+        if (typeof referencia === 'number') {
+            if (!Number.isInteger(referencia) || referencia < 1 || referencia > texto.length) {
+                throw erro(
+                    `A posição ${referencia} não existe em "${descricaoTexto}", que tem ${texto.length} caractere${texto.length === 1 ? '' : 's'}. ` +
+                    `As posições vão de 1 a ${texto.length}.`
+                );
+            }
+            indice = declaracao.posicao === 'antes' ? referencia - 1 : referencia;
+        } else if (typeof referencia === 'string') {
+            if (referencia === '') throw erro(`O trecho que marca o lugar da inserção não pode ser vazio.`);
+            const inicio = texto.indexOf(referencia);
+            if (inicio < 0) throw erro(`"${descricaoTexto}" não contém "${referencia}".`);
+            indice = declaracao.posicao === 'antes' ? inicio : inicio + referencia.length;
+        } else {
+            throw erro(
+                `Em textos, "${declaracao.posicao === 'antes' ? 'antes de' : 'após'}" precisa de uma posição ou de um trecho, ` +
+                `como em "antes de 3" ou "após "Olá"", e "${this.descrever(declaracao.referencia)}" não é nem um número nem um texto.`
+            );
+        }
+
+        await this.atribuirAoAlvo(declaracao.alvo, texto.slice(0, indice) + inserido + texto.slice(indice), declaracao.linha);
+        return null;
+    }
+
+    /**
      * Liga um item a uma lista entre dois itens vizinhos (`undefined` nas pontas).
      */
     private ligar(lista: any, item: string, novo: any, anterior: any, proximo: any): void {
@@ -1046,6 +1083,7 @@ export class Interpretador implements VisitanteComumInterface {
 
     async visitarDeclaracaoInsira(declaracao: Insira): Promise<any> {
         const lista = await this.avaliar(declaracao.alvo);
+        if (typeof lista === 'string') return this.inserirEmTexto(declaracao, lista);
         const item = this.exigirLista(lista, declaracao.alvo, 'insira');
         const valor = await this.avaliar(declaracao.valor);
         const referencia = await this.avaliar(declaracao.referencia);

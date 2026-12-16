@@ -304,6 +304,53 @@ describe('Listas', () => {
             expect(insira.referencia.campo ?? insira.referencia.nome).toBe(referencia);
         });
 
+        describe('Em textos', () => {
+            it.each([
+                ['Insira "," para a saudação após "Olá".', 'Olá, mundo'],
+                ['Insira "!" para a saudação antes de "Olá".', '!Olá mundo'],
+                ['Insira "[" para a saudação antes do caractere 1.', '[Olá mundo'],
+                ['Insira "]" à saudação após a posição 9.', 'Olá mundo]'],
+                ['Insira "-" para a saudação antes de o caractere 5.', 'Olá -mundo'],
+                ['Insira 42 para a saudação após o caractere 3.', 'Olá42 mundo'],
+                ['Insira sim para a saudação antes de 1.', 'simOlá mundo'],
+                ['Insira "|" para a saudação antes da posição de corte mais 1.', 'Olá |mundo'],
+                ['Insira "|" para a saudação após a posição de corte.', 'Olá |mundo'],
+                ['Insira "o" para a saudação após "o".', 'Olá mundoo'], // "Olá" começa com "O" maiúsculo.
+            ])('"%s" -> "%s"', async (frase, esperado) => {
+                const saidas = await executar([
+                    'Atribua "Olá mundo" para uma saudação.',
+                    'Atribua 4 para uma posição de corte.',
+                    frase,
+                    'Escreva a saudação.',
+                ]);
+                expect(interpretador.erros).toHaveLength(0);
+                expect(saidas).toEqual([esperado]);
+            });
+
+            it('Campos de estruturas', async () => {
+                const saidas = await executar([
+                    'Uma linha de texto é uma estrutura com uma string.',
+                    'Atribua "abc" para a string desta linha de texto.',
+                    'Insira "\\\\" para a string desta linha de texto antes do caractere 1.',
+                    'Escreva a string desta linha de texto.',
+                ]);
+                expect(interpretador.erros).toHaveLength(0);
+                expect(saidas).toEqual(['\\\\abc']);
+            });
+
+            it.each([
+                ['Insira "x" para a saudação após o caractere 10.', 'A posição 10 não existe em "saudação", que tem 9 caracteres. As posições vão de 1 a 9.'],
+                ['Insira "x" para a saudação antes do caractere 0.', 'A posição 0 não existe em "saudação", que tem 9 caracteres. As posições vão de 1 a 9.'],
+                ['Insira "x" para a saudação antes de 3 dividido por 2.', 'A posição 1.5 não existe em "saudação", que tem 9 caracteres. As posições vão de 1 a 9.'],
+                ['Insira "x" para a saudação antes de "tchau".', '"saudação" não contém "tchau".'],
+                ['Insira "x" para a saudação antes de "".', 'O trecho que marca o lugar da inserção não pode ser vazio.'],
+                ['Insira "x" para a saudação antes de sim.', 'Em textos, "antes de" precisa de uma posição ou de um trecho, como em "antes de 3" ou "após "Olá"", e "sim" não é nem um número nem um texto.'],
+            ])('Erro: "%s"', async (frase, erro) => {
+                await executar(['Atribua "Olá mundo" para uma saudação.', frase]);
+                expect(mensagemDeErro()).toBe(erro);
+            });
+        });
+
         it('"Insira" exige a posição', () => {
             expect(() => analisar(['Insira o vértice aos vértices.'])).toThrow(/Esperado "antes de" ou "após"/);
         });

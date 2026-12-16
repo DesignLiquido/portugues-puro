@@ -1424,7 +1424,8 @@ export class AvaliadorSintatico {
                 `Ex.: "Insira o vértice aos vértices após o segundo vértice."`
             );
 
-            const exemplo = `Esperado "antes de" ou "após" e um item da lista, como em "antes do segundo vértice" ou "após o segundo vértice".`;
+            const exemplo = `Esperado "antes de" ou "após" e um item da lista, como em "antes do segundo vértice" ou "após o segundo vértice", ` +
+                `ou, em textos, uma posição ou um trecho, como em "antes de 3" ou "após "Olá"".`;
             if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR)) throw this.erro(this.simboloAtual(), exemplo);
 
             const palavra = this.lexemaAtual();
@@ -1439,7 +1440,8 @@ export class AvaliadorSintatico {
                 throw this.erro(this.simboloAtual(), exemplo);
             }
 
-            const referencia = palavra === 'após' ? this.referencia(exemplo) : this.referenciaAposDe(exemplo);
+            const referencia = this.posicaoNoTexto(palavra === 'após')
+                ?? (palavra === 'após' ? this.expressao(exemplo) : this.valorAposDe(exemplo));
             this.consumirFimDeDeclaracao();
             return new Insira(verbo.linha, valor, alvo, posicao, referencia);
         } finally {
@@ -1448,19 +1450,36 @@ export class AvaliadorSintatico {
     }
 
     /**
-     * Uma referência depois de "de": "de o item", ou com a preposição contraída
-     * com o artigo ou o pronome: "do item", "da página", "dessa página", "deste vértice".
+     * Uma posição em um texto escrita por extenso: "antes do caractere 3", "após a posição 5",
+     * "antes de o caractere 1". Devolve o número da posição, ou `undefined` se não for o caso.
      */
-    private referenciaAposDe(mensagemDeErro: string): ReferenciaContexto | AcessoPossessivo {
+    private posicaoNoTexto(aposDireto: boolean): Construto | undefined {
+        let indice = this.atual;
+        const lexemaEm = (i: number) => this.lexemaEm(i);
+        if (!aposDireto && lexemaEm(indice) === 'de') indice++;
+        const artigos = aposDireto ? ['o', 'a'] : (lexemaEm(this.atual) === 'de' ? ['o', 'a'] : ['do', 'da']);
+        if (!artigos.includes(lexemaEm(indice))) return undefined;
+        if (!['caractere', 'posição'].includes(lexemaEm(indice + 1))) return undefined;
+        if (this.simbolos[indice + 2]?.tipo !== tiposDeSimbolos.NÚMERO) return undefined;
+
+        this.atual = indice + 2;
+        return new Literal(this.avancarEDevolverAnterior());
+    }
+
+    /**
+     * Um valor depois de "de": "de o item", "de 3", "de "Olá"", ou uma referência com a
+     * preposição contraída com o artigo ou o pronome: "do item", "da posição mais 1", "dessa página".
+     */
+    private valorAposDe(mensagemDeErro: string): Construto {
         if (this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR) && this.lexemaAtual() === 'de') {
             this.avancarEDevolverAnterior();
-            return this.referencia(mensagemDeErro);
+            return this.expressao(mensagemDeErro);
         }
 
         const contraida = this.verificarTipoSimboloAtual(tiposDeSimbolos.CONTRAÇÕES) ||
             (this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR) && contracoesDeDeComArtigo.includes(this.lexemaAtual()));
         if (contraida && /^d/.test(this.lexemaAtual())) {
-            return this.restoReferencia(this.avancarEDevolverAnterior());
+            return this.continuarExpressao(this.restoReferencia(this.avancarEDevolverAnterior()), mensagemDeErro, false);
         }
 
         throw this.erro(this.simboloAtual(), mensagemDeErro);
