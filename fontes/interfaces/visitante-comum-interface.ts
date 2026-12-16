@@ -9,6 +9,7 @@ import { Atribua } from "../declaracoes/atribua";
 import { Axioma } from "../declaracoes/axioma";
 import { Chamada } from "../declaracoes/chamada";
 import { Itere, Pare, Reitere, Retorne } from "../declaracoes/controle-fluxo";
+import { Destrua } from "../declaracoes/destrua";
 import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
 import { Esvazie } from "../declaracoes/esvazie";
@@ -32,6 +33,7 @@ export interface VisitanteComumInterface {
     visitarDeclaracaoChamada(declaracao: Chamada): Promise<any>;
     visitarDeclaracaoClassifique(declaracao: Classifique): Promise<any>;
     visitarDeclaracaoCrie(declaracao: Crie): Promise<any>;
+    visitarDeclaracaoDestrua(declaracao: Destrua): Promise<any>;
     visitarDeclaracaoDiga(declaracao: Diga): Promise<any>;
     visitarDeclaracaoEscreva(declaracao: Escreva): Promise<any>;
     visitarDeclaracaoEsvazie(declaracao: Esvazie): Promise<any>;

@@ -26,6 +26,7 @@ import { distintivos, pluraisDoTipo } from "../interpretador/registro-tipos";
 import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../declaracoes/listas";
 import { Esvazie } from "../declaracoes/esvazie";
 import { Limpe } from "../declaracoes/limpe";
+import { Destrua } from "../declaracoes/destrua";
 import { Permute } from "../declaracoes/permute";
 import { Preserve } from "../declaracoes/preserve";
 
@@ -1398,6 +1399,14 @@ export class AvaliadorSintatico {
         return new Permute(verbo.linha, primeiro, segundo);
     }
 
+    /** Destrua <referência>. */
+    private declaracaoDestrua(): Destrua {
+        const verbo = this.avancarEDevolverAnterior();
+        const alvo = this.referencia(`Esperado o que destruir após "${verbo.lexema}", como em "Destrua o vértice."`);
+        this.consumirFimDeDeclaracao();
+        return new Destrua(verbo.linha, alvo);
+    }
+
     /** Limpe <referência>. */
     private declaracaoLimpe(): Limpe {
         const verbo = this.avancarEDevolverAnterior();
@@ -1529,7 +1538,7 @@ export class AvaliadorSintatico {
      * O comando é guardado para ser executado se nenhuma rotina aceitar os tipos dos argumentos.
      */
     private alternativaNativa(inicio: number, verbo: string): Declaracao | undefined {
-        if (!['crie', 'acrescente', 'remova', 'insira', 'esvazie', 'limpe', 'obtenha', 'classifique', 'subdivida', 'permute', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
+        if (!['crie', 'acrescente', 'remova', 'insira', 'esvazie', 'limpe', 'destrua', 'obtenha', 'classifique', 'subdivida', 'permute', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
             return undefined;
         }
 
@@ -1578,6 +1587,7 @@ export class AvaliadorSintatico {
                 if (verbo === 'insira') return this.declaracaoInsira();
                 if (verbo === 'esvazie') return this.declaracaoEsvazie();
                 if (verbo === 'limpe') return this.declaracaoLimpe();
+                if (verbo === 'destrua') return this.declaracaoDestrua();
                 if (verbo === 'obtenha') return this.declaracaoObtenha();
                 if (verbo === 'classifique') return this.declaracaoClassifique();
                 if (verbo === 'subdivida') return this.declaracaoSubdivida();

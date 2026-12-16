@@ -16,6 +16,7 @@ import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
 import { Esvazie } from "../declaracoes/esvazie";
 import { Limpe } from "../declaracoes/limpe";
+import { Destrua } from "../declaracoes/destrua";
 import { Permute } from "../declaracoes/permute";
 import { Preserve } from "../declaracoes/preserve";
 import { Estrutura } from "../declaracoes/estrutura";
@@ -650,6 +651,74 @@ export class Interpretador implements VisitanteComumInterface {
         primeiro.conceito.valor = valorSegundo;
         segundo.conceito.valor = valorPrimeiro;
         return null;
+    }
+
+    async visitarDeclaracaoDestrua(declaracao: Destrua): Promise<any> {
+        const alvo = declaracao.alvo;
+        const valor = await this.avaliar(alvo);
+        if (valor === undefined || valor === null) return null; // Nada a destruir.
+
+        const tipo = typeof valor === 'object' ? valor[TIPO_ESTRUTURA] : undefined;
+        if (this.tipos.itemDaLista(tipo)) {
+            this.destruirLista(valor, new Set());
+            return null;
+        }
+
+        if (!this.eItemDeLista(tipo)) {
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `"${this.descrever(alvo)}" não é um item de lista nem uma lista, então não pode ser destruído. ` +
+                `Para devolvê-lo ao valor inicial, use "Limpe".`,
+                declaracao.linha
+            );
+        }
+
+        this.destruirItem(valor, new Set());
+
+        // O item destruído passa a ser inexistente. Os campos que encadeiam listas
+        // já foram atualizados quando o item saiu da sua lista.
+        if (alvo instanceof AcessoPossessivo) {
+            const dono = await this.avaliarDonoDoCampo(alvo);
+            const chave = this.chaveCampo(dono, alvo.campo);
+            const tipoDono = dono[TIPO_ESTRUTURA];
+            if (this.tipos.camposDeEncadeamento(tipoDono).has(chave) || this.tipos.itemDaLista(tipoDono)) return null;
+        }
+        await this.atribuirAoAlvo(alvo, undefined, declaracao.linha);
+        return null;
+    }
+
+    /** Destrói cada item de uma lista, que fica vazia. */
+    private destruirLista(lista: any, visitados: Set<any>): void {
+        const item = this.tipos.itemDaLista(lista[TIPO_ESTRUTURA])!;
+        for (let atual = lista[`primeiro ${item}`]; atual; atual = lista[`primeiro ${item}`]) {
+            this.destruirItem(atual, visitados);
+        }
+    }
+
+    /**
+     * Retira um item da sua lista e destrói os itens e listas que ele contém.
+     * Campos de referência apontam para estruturas de outros donos e não são destruídos.
+     */
+    private destruirItem(item: any, visitados: Set<any>): void {
+        if (visitados.has(item)) return;
+        visitados.add(item);
+
+        const dono = item[LISTA_DONA];
+        if (dono) this.desligar(dono, this.tipos.itemDaLista(dono[TIPO_ESTRUTURA])!, item);
+
+        const tipo = item[TIPO_ESTRUTURA];
+        const encadeamento = this.tipos.camposDeEncadeamento(tipo);
+        for (const campo of this.tipos.raiz(tipo)?.campos ?? []) {
+            if (campo.referencia || encadeamento.has(campo.nome)) continue;
+            const valor = item[campo.nome];
+            const tipoCampo = valor !== null && typeof valor === 'object' ? valor[TIPO_ESTRUTURA] : undefined;
+            if (this.tipos.itemDaLista(tipoCampo)) {
+                this.destruirLista(valor, visitados);
+            } else if (this.eItemDeLista(tipoCampo)) {
+                this.destruirItem(valor, visitados);
+                item[campo.nome] = undefined;
+            }
+        }
     }
 
     async visitarDeclaracaoLimpe(declaracao: Limpe): Promise<any> {
