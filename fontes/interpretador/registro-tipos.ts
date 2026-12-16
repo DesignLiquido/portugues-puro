@@ -287,6 +287,8 @@ export class RegistroTipos {
         if (definicao.campos) {
             const valor: any = {};
             for (const campo of definicao.campos) {
+                // Campos sobrepostos não têm valor próprio: são outro nome para o campo de baixo.
+                if (campo.sob) continue;
                 valor[campo.nome] = this.valorPadraoCampo(campo, profundidade + 1);
             }
 

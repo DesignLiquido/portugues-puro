@@ -18,6 +18,11 @@ export interface CampoEstrutura {
      * Ex.: "Um nó é uma estrutura com um valor e um próximo nó (referência)."
      */
     referencia?: boolean;
+    /**
+     * Campo sobreposto a outro: outro nome para o mesmo valor, sem espaço próprio.
+     * Ex.: "Um número denominado número de cima sob o numerador" -> "numerador".
+     */
+    sob?: string;
 }
 
 /**

@@ -8,6 +8,7 @@ import { Literal } from "../construtos/literal";
 import { ReferenciaContexto } from "../construtos/referencia-contexto";
 import { Unario } from "../construtos/unario";
 import { QuantidadeComUnidade } from "../construtos/quantidade-com-unidade";
+import { FracaoLiteral } from "../construtos/fracao-literal";
 import { Atribua } from "../declaracoes/atribua";
 import { Axioma } from "../declaracoes/axioma";
 import { CandidatoChamada, Chamada } from "../declaracoes/chamada";
@@ -327,7 +328,26 @@ export class Interpretador implements VisitanteComumInterface {
      */
     private chaveCampo(dono: any, campo: string): string {
         if (Object.prototype.hasOwnProperty.call(dono, campo)) return campo;
-        return alternativasDoCampo(campo).find(alternativa => Object.prototype.hasOwnProperty.call(dono, alternativa)) ?? campo;
+        const alternativa = alternativasDoCampo(campo).find(alternativa => Object.prototype.hasOwnProperty.call(dono, alternativa));
+        if (alternativa) return alternativa;
+
+        // Campo sobreposto: "o número de cima desta fração" é o numerador.
+        const sobreposto = dono ? this.tipos.campo(dono[TIPO_ESTRUTURA], campo) : undefined;
+        if (sobreposto?.sob) {
+            const deBaixo = this.tipos.campo(dono[TIPO_ESTRUTURA], sobreposto.sob);
+            const tipoDoCampo = (c: CampoEstrutura) => this.tipos.resolverPorPrefixo(c.tipo ?? c.nome)?.nome;
+            if (deBaixo && tipoDoCampo(deBaixo) !== tipoDoCampo(sobreposto)) {
+                throw new ErroEmTempoDeExecucao(
+                    undefined,
+                    `O campo "${campo}" fica sob "${sobreposto.sob}", que é de outro tipo. ` +
+                    `Campos sobrepostos só podem ser usados aqui quando têm o mesmo tipo do campo de baixo.`
+                );
+            }
+            // Só um nível: um campo sobreposto a outro sobreposto não é seguido, o que evita ciclos.
+            return deBaixo?.sob ? sobreposto.sob : this.chaveCampo(dono, sobreposto.sob);
+        }
+
+        return campo;
     }
 
     /**
@@ -469,6 +489,8 @@ export class Interpretador implements VisitanteComumInterface {
      */
     private exigirNumero(valor: any, construto: Construto, operacao: string): number {
         if (typeof valor === 'number' && !Number.isNaN(valor)) return valor;
+        const quociente = this.quocienteDaFracao(valor);
+        if (quociente !== undefined) return quociente;
 
         if (construto instanceof Binario && construto.operador === 'junto com') {
             throw new ErroEmTempoDeExecucao(
@@ -541,6 +563,35 @@ export class Interpretador implements VisitanteComumInterface {
         const esquerda = this.exigirNumero(await this.avaliar(expressao.esquerda), expressao.esquerda, expressao.operador);
         const direita = this.exigirNumero(await this.avaliar(expressao.direita), expressao.direita, expressao.operador);
         return this.calcular(expressao.operador, esquerda, direita, expressao.linha);
+    }
+
+    async visitarExpressaoFracaoLiteral(expressao: FracaoLiteral): Promise<any> {
+        return this.calcular('dividido por', expressao.numerador, expressao.denominador, expressao.linha);
+    }
+
+    /**
+     * O quociente de uma estrutura com numerador e denominador numéricos, como as frações
+     * da biblioteca original, para usá-la onde se espera um número: "3840 vezes a fração".
+     * Devolve `undefined` para outros valores ou denominador 0.
+     */
+    private quocienteDaFracao(valor: any): number | undefined {
+        if (valor === null || typeof valor !== 'object' || !valor[TIPO_ESTRUTURA]) return undefined;
+        const { numerador, denominador } = valor;
+        if (typeof numerador !== 'number' || typeof denominador !== 'number' || denominador === 0) return undefined;
+        return numerador / denominador;
+    }
+
+    /**
+     * Uma fração literal como valor de um parâmetro: a estrutura do tipo do parâmetro, se ele tiver
+     * os campos "numerador" e "denominador", com os números da fração. Senão, `undefined`.
+     */
+    private fracaoComoEstrutura(fracao: FracaoLiteral, nomeTipo: string): any {
+        const tipo = this.tipos.resolverPorPrefixo(nomeTipo);
+        if (!tipo || !this.tipos.campo(tipo.nome, 'numerador') || !this.tipos.campo(tipo.nome, 'denominador')) return undefined;
+        const valor = this.tipos.valorPadrao(tipo.nome);
+        valor.numerador = fracao.numerador;
+        valor.denominador = fracao.denominador;
+        return valor;
     }
 
     async visitarExpressaoQuantidadeComUnidade(expressao: QuantidadeComUnidade): Promise<any> {
@@ -1782,7 +1833,12 @@ export class Interpretador implements VisitanteComumInterface {
      * O valor atual de um argumento, sem criar conceitos que ainda não existem.
      * Um conceito que ainda não existe é verificado pelo valor inicial do seu tipo.
      */
-    private async valorParaVerificacao(argumento: Construto): Promise<any> {
+    private async valorParaVerificacao(argumento: Construto, nomeTipoParametro?: string): Promise<any> {
+        if (argumento instanceof FracaoLiteral && nomeTipoParametro) {
+            const estrutura = this.fracaoComoEstrutura(argumento, nomeTipoParametro);
+            if (estrutura) return estrutura;
+        }
+
         if (argumento instanceof ReferenciaContexto) {
             const existente = this.procurarConceito(argumento);
             if (existente) return existente.valor;
@@ -1815,8 +1871,8 @@ export class Interpretador implements VisitanteComumInterface {
         // Nenhuma rotina aceita os argumentos: explica pelo primeiro parâmetro incompatível.
         const candidato = candidatos[0];
         for (let i = 0; i < candidato.argumentos.length; i++) {
-            const valor = await this.valorParaVerificacao(candidato.argumentos[i]);
             const parametro = candidato.cabecalho.parametros[i];
+            const valor = await this.valorParaVerificacao(candidato.argumentos[i], parametro.tipo);
             if (!this.compativel(valor, parametro.tipo)) {
                 const tipoDoValor = valor !== null && typeof valor === 'object' ? valor[TIPO_ESTRUTURA] : undefined;
                 throw new ErroEmTempoDeExecucao(
@@ -1848,9 +1904,11 @@ export class Interpretador implements VisitanteComumInterface {
     private async distanciaDosArgumentos(candidato: CandidatoChamada): Promise<number> {
         let distancia = 0;
         for (let i = 0; i < candidato.argumentos.length; i++) {
-            const valor = await this.valorParaVerificacao(candidato.argumentos[i]);
             const nomeTipo = candidato.cabecalho.parametros[i].tipo;
+            const valor = await this.valorParaVerificacao(candidato.argumentos[i], nomeTipo);
             if (!this.compativel(valor, nomeTipo)) return Infinity;
+            // Uma fração literal prefere um parâmetro fração a um número: "Vire 1/4." vai para "vire uma fração".
+            if (candidato.argumentos[i] instanceof FracaoLiteral && typeof valor === 'number') distancia += PROFUNDIDADE_DESCONHECIDA;
 
             const tipoDoValor = valor !== null && typeof valor === 'object' ? valor[TIPO_ESTRUTURA] : undefined;
             if (!tipoDoValor) continue;
@@ -1863,8 +1921,9 @@ export class Interpretador implements VisitanteComumInterface {
 
     private async aceitaArgumentos(candidato: CandidatoChamada): Promise<boolean> {
         for (let i = 0; i < candidato.argumentos.length; i++) {
-            const valor = await this.valorParaVerificacao(candidato.argumentos[i]);
-            if (!this.compativel(valor, candidato.cabecalho.parametros[i].tipo)) return false;
+            const nomeTipo = candidato.cabecalho.parametros[i].tipo;
+            const valor = await this.valorParaVerificacao(candidato.argumentos[i], nomeTipo);
+            if (!this.compativel(valor, nomeTipo)) return false;
         }
         return true;
     }
@@ -1880,7 +1939,12 @@ export class Interpretador implements VisitanteComumInterface {
      * Liga um argumento a um parâmetro. Como em Plain English, a passagem é por referência:
      * se a rotina altera o parâmetro, o conceito ou campo de quem chamou também muda.
      */
-    private async vincularArgumento(argumento: Construto, nomeParametro: string): Promise<Conceito> {
+    private async vincularArgumento(argumento: Construto, nomeParametro: string, nomeTipoParametro?: string): Promise<Conceito> {
+        if (argumento instanceof FracaoLiteral && nomeTipoParametro) {
+            const estrutura = this.fracaoComoEstrutura(argumento, nomeTipoParametro);
+            if (estrutura) return { nome: nomeParametro, valor: estrutura };
+        }
+
         if (argumento instanceof ReferenciaContexto) {
             return this.resolverConceito(argumento); // O mesmo conceito, com outro nome.
         }
@@ -1908,7 +1972,7 @@ export class Interpretador implements VisitanteComumInterface {
 
         const contexto: { [nome: string]: Conceito } = {};
         for (let i = 0; i < cabecalho.parametros.length; i++) {
-            contexto[cabecalho.parametros[i].nome] = await this.vincularArgumento(candidato.argumentos[i], cabecalho.parametros[i].nome);
+            contexto[cabecalho.parametros[i].nome] = await this.vincularArgumento(candidato.argumentos[i], cabecalho.parametros[i].nome, cabecalho.parametros[i].tipo);
         }
 
         if (this.chamadasAninhadas >= this.limiteChamadasAninhadas) {
@@ -1988,6 +2052,12 @@ export class Interpretador implements VisitanteComumInterface {
      */
     private saoIguais(esquerda: any, direita: any, semAcentos = false): boolean {
         if (esquerda === direita) return true;
+        // "Se a fração for 1/1": a fração da biblioteca comparada com um número.
+        if (typeof esquerda === 'number' || typeof direita === 'number') {
+            const numeroDaEsquerda = typeof esquerda === 'number' ? esquerda : this.quocienteDaFracao(esquerda);
+            const numeroDaDireita = typeof direita === 'number' ? direita : this.quocienteDaFracao(direita);
+            if (numeroDaEsquerda !== undefined && numeroDaDireita !== undefined) return numeroDaEsquerda === numeroDaDireita;
+        }
         if (typeof esquerda === 'string' && typeof direita === 'string') {
             return textoComparavel(esquerda, semAcentos) === textoComparavel(direita, semAcentos);
         }

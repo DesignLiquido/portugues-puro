@@ -6,6 +6,7 @@ import { Literal } from "../construtos/literal";
 import { ReferenciaContexto } from "../construtos/referencia-contexto";
 import { Unario } from "../construtos/unario";
 import { QuantidadeComUnidade } from "../construtos/quantidade-com-unidade";
+import { FracaoLiteral } from "../construtos/fracao-literal";
 import { Atribua } from "../declaracoes/atribua";
 import { Axioma } from "../declaracoes/axioma";
 import { Chamada } from "../declaracoes/chamada";
@@ -82,4 +83,5 @@ export interface VisitanteComumInterface {
     visitarExpressaoReferenciaContexto(expressao: ReferenciaContexto): Promise<any>;
     visitarExpressaoUnario(expressao: Unario): Promise<any>;
     visitarExpressaoQuantidadeComUnidade(expressao: QuantidadeComUnidade): Promise<any>;
+    visitarExpressaoFracaoLiteral(expressao: FracaoLiteral): Promise<any>;
 }

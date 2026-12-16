@@ -4,6 +4,7 @@ import { ChamadaDecisor } from "../construtos/chamada-decisor";
 import { Condicao, OperadorCondicao } from "../construtos/condicao";
 import { Construto } from "../construtos/construto";
 import { QuantidadeComUnidade } from "../construtos/quantidade-com-unidade";
+import { FracaoLiteral } from "../construtos/fracao-literal";
 import { Literal } from "../construtos/literal";
 import { ReferenciaContexto } from "../construtos/referencia-contexto";
 import { Unario } from "../construtos/unario";
@@ -481,6 +482,19 @@ export class AvaliadorSintatico {
 
         if (this.verificarTipoSimboloAtualEUmDe([tiposDeSimbolos.NÚMERO, tiposDeSimbolos.TEXTO, tiposDeSimbolos.HEXADECIMAL])) {
             const simbolo = this.avancarEDevolverAnterior();
+            if (simbolo.tipo === tiposDeSimbolos.NÚMERO && this.verificarTipoSimboloAtual(tiposDeSimbolos.BARRA) &&
+                this.simboloSeguinte()?.tipo === tiposDeSimbolos.NÚMERO) {
+                // Fração literal: "1/32". Com unidade, vale o quociente: "1/2 polegada".
+                this.avancarEDevolverAnterior();
+                const denominador = this.avancarEDevolverAnterior();
+                const fracao = new FracaoLiteral(simbolo.linha, Number(simbolo.literal), Number(denominador.literal));
+                const palavrasDaUnidade = this.tamanhoDaUnidadeAtual();
+                if (palavrasDaUnidade === 0) return fracao;
+                const unidadeDaFracao = this.simbolos.slice(this.atual, this.atual + palavrasDaUnidade).map(s => s.lexema.toLowerCase()).join(' ');
+                this.atual += palavrasDaUnidade;
+                return new QuantidadeComUnidade(simbolo.linha, fracao, unidadeDaFracao);
+            }
+
             const literal = new Literal(simbolo);
             if (simbolo.tipo !== tiposDeSimbolos.NÚMERO) return literal;
             const palavras = this.tamanhoDaUnidadeAtual();
@@ -801,13 +815,28 @@ export class AvaliadorSintatico {
             this.consumir(tiposDeSimbolos.ARTIGOS_INDEFINIDOS, `Esperado "um", "uma" ou uma quantidade no início do campo de estrutura.`);
         }
 
-        const palavras = this.nomeCompostoObrigatorio(`Esperado o nome do campo de estrutura.`, true);
+        // "sob" encerra o nome do campo: "um número denominado número de cima sob o numerador".
+        const palavrasDeParadaAnteriores = this.palavrasDeParada;
+        this.palavrasDeParada = new Set([...palavrasDeParadaAnteriores, 'sob']);
+        let campo: CampoEstrutura;
+        try {
+            const palavras = this.nomeCompostoObrigatorio(`Esperado o nome do campo de estrutura.`, true);
 
-        let campo: CampoEstrutura = { nome: this.juntarNome(palavras), quantidade };
-        if (this.simboloAtualEDenominado()) {
-            const simboloDenominado = this.avancarEDevolverAnterior();
-            const nome = this.nomeCompostoObrigatorio(`Esperado um nome após "${simboloDenominado.lexema}".`, true);
-            campo = { nome: this.juntarNome(nome), tipo: this.juntarNome(palavras), quantidade };
+            campo = { nome: this.juntarNome(palavras), quantidade };
+            if (this.simboloAtualEDenominado()) {
+                const simboloDenominado = this.avancarEDevolverAnterior();
+                const nome = this.nomeCompostoObrigatorio(`Esperado um nome após "${simboloDenominado.lexema}".`, true);
+                campo = { nome: this.juntarNome(nome), tipo: this.juntarNome(palavras), quantidade };
+            }
+        } finally {
+            this.palavrasDeParada = palavrasDeParadaAnteriores;
+        }
+
+        if (this.lexemaAtual() === 'sob') {
+            const sob = this.avancarEDevolverAnterior();
+            const exemplo = `como em "Um número denominado número de cima sob o numerador".`;
+            this.consumirUmDe([tiposDeSimbolos.ARTIGOS_DEFINIDOS], `Esperado "o" ou "a" após "${sob.lexema}", ${exemplo}`);
+            campo.sob = this.juntarNome(this.nomeCompostoObrigatorio(`Esperado o nome do campo após "${sob.lexema}", ${exemplo}`, true));
         }
 
         if (this.verificarTipoSimboloAtual(tiposDeSimbolos.QUALIFICADOR)) {
