@@ -17,6 +17,10 @@ import { Construto } from "./construto";
  * - contido:       "Se o subtexto estiver na string", "Se o vértice estiver nos vértices"
  * - ativo:         "Se o sinalizador estiver ativo"
  * - inativo:       "Se o sinalizador estiver inativo"
+ *
+ * Como na biblioteca original, comparações entre textos não diferenciam maiúsculas de minúsculas.
+ * Com o qualificador "(comparação de caracteres acentuados)", também ignoram acentos:
+ * "Se a palavra for "ação" (comparação de caracteres acentuados)" vale para "Acao".
  */
 export type OperadorCondicao =
     | 'igual'
@@ -48,6 +52,8 @@ export class Condicao extends Construto {
     direita?: Construto;
     /** O limite superior, para o operador "entre". */
     direitaFinal?: Construto;
+    /** Se textos são comparados ignorando acentos, além de maiúsculas e minúsculas. */
+    ignorarAcentos = false;
 
     constructor(
         linha: number,

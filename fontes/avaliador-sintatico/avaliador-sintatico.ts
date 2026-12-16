@@ -97,6 +97,14 @@ const verbosComCom: { [lexema: string]: 'comeca' | 'termina' } = {
 };
 const verbosDeConter = ['contém', 'contiver', 'contêm', 'contiverem'];
 
+/** Qualificadores que fazem uma condição comparar textos ignorando acentos, como na biblioteca original. */
+const qualificadoresSemAcentos = ['comparação de caracteres acentuados', 'comparacao de caracteres acentuados'];
+
+/** Operadores de condição que comparam valores e, portanto, aceitam "(comparação de caracteres acentuados)". */
+const operadoresComparativos: OperadorCondicao[] = [
+    'igual', 'diferente', 'menor', 'maior', 'menorOuIgual', 'maiorOuIgual', 'entre', 'comeca', 'termina', 'contem', 'contido',
+];
+
 /** Verbos que protegem um parâmetro de rotina, como no compilador original. */
 const verbosDeProtecao = ['preserve', 'isole', 'conserve'];
 
@@ -721,6 +729,29 @@ export class AvaliadorSintatico {
         const decisor = this.tentarDecisor();
         if (decisor) return decisor;
 
+        const condicao = this.condicaoNativa();
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.QUALIFICADOR)) {
+            const qualificador = this.simboloAtual();
+            if (!qualificadoresSemAcentos.includes(qualificador.literal)) {
+                throw this.erro(
+                    qualificador,
+                    `Qualificador desconhecido em uma condição: ${qualificador.lexema}. ` +
+                    `O único aceito é "(comparação de caracteres acentuados)", ou crie uma função com esse qualificador.`
+                );
+            }
+            if (!operadoresComparativos.includes(condicao.operador)) {
+                throw this.erro(qualificador, `${qualificador.lexema} só pode ser usado em condições que comparam valores, como em "Se a palavra for "ação" ${qualificador.lexema}".`);
+            }
+            this.avancarEDevolverAnterior();
+            condicao.ignorarAcentos = true;
+        }
+        return condicao;
+    }
+
+    /**
+     * Uma condição com um dos operadores da linguagem: "for", "estiver em branco", "começa com"...
+     */
+    private condicaoNativa(): Condicao {
         const linha = this.simboloAtual()?.linha;
         const esquerda = this.valorCondicao();
 

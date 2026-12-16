@@ -69,7 +69,8 @@ describe('Posições em textos', () => {
             ['"tar"', '', '9'],
             ['"arquivo.tar.gz"', '', '1'],
             ['"zip"', '', '0'],
-            ['"Arquivo"', '', '0'], // Maiúsculas e minúsculas são diferentes.
+            ['"ARQUIVO"', '', '1'], // Como na biblioteca original, sem diferenciar maiúsculas de minúsculas.
+            ['".TAR"', '', '8'],
             ['"z"', ' (regressivamente)', '14'],
         ])('Procurando %s%s: %s', async (trecho, qualificador, esperado) => {
             const saidas = await executar([
@@ -193,15 +194,13 @@ describe('Posições em textos', () => {
             expect(saidas).toEqual(['xy']);
         });
 
-        it('Avalia as condições, diferenciando maiúsculas de minúsculas', async () => {
+        it('Avalia as condições', async () => {
             const saidas = await executar([
                 'Atribua "programa.pop" para o nome do arquivo.',
                 'Atribua ".pop" para um sufixo.',
                 'Se o nome do arquivo começa com "prog", escreva "começa".',
-                'Se o nome do arquivo começa com "Prog", escreva "errado".',
                 'Se o nome do arquivo não começa com "pop", escreva "não começa".',
                 'Se o nome do arquivo terminar com o sufixo, escreva "termina".',
-                'Se o nome do arquivo termina com ".POP", escreva "errado".',
                 'Se o nome do arquivo contém "ma.p", escreva "contém".',
                 'Se o nome do arquivo não contiver "x", escreva "não contém".',
                 'Se o sufixo estiver no nome do arquivo, escreva "está".',
@@ -245,6 +244,74 @@ describe('Posições em textos', () => {
         ])('"%s %s"', async (preparo, frase, mensagem) => {
             await executar([preparo, frase]);
             expect(mensagemDeErro()).toBe(mensagem);
+        });
+    });
+
+    describe('Comparações entre textos', () => {
+        it('Não diferenciam maiúsculas de minúsculas, como na biblioteca original', async () => {
+            const saidas = await executar([
+                'Atribua "Programa.POP" para o nome do arquivo.',
+                'Se o nome do arquivo for "programa.pop", escreva "igual".',
+                'Se o nome do arquivo for igual a "PROGRAMA.pop", escreva "igual a".',
+                'Se o nome do arquivo não for diferente de "programa.pop", escreva "não diferente".',
+                'Se o nome do arquivo for diferente de "programa.txt", escreva "diferente".',
+                'Se o nome do arquivo começa com "PROG", escreva "começa".',
+                'Se o nome do arquivo termina com ".pop", escreva "termina".',
+                'Se o nome do arquivo contém "GRAMA", escreva "contém".',
+                'Se "ma.p" estiver no nome do arquivo, escreva "está".',
+                'Se "Banana" for menor do que "abacaxi", escreva "errado".',
+                'Se "abacaxi" for menor do que "Banana", escreva "menor".',
+                'Se "Maçã" estiver entre "laranja" e "NOZ", escreva "entre".',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['igual', 'igual a', 'não diferente', 'diferente', 'começa', 'termina', 'contém', 'está', 'menor', 'entre']);
+        });
+
+        it('Por padrão, diferenciam acentos', async () => {
+            const saidas = await executar([
+                'Atribua "Ação" para uma palavra.',
+                'Se a palavra for "acao", escreva "errado".',
+                'Se a palavra for "AÇÃO", escreva "igual".',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['igual']);
+        });
+
+        it('Com "(comparação de caracteres acentuados)", ignoram acentos', async () => {
+            const saidas = await executar([
+                'Atribua "Ação" para uma palavra.',
+                'Se a palavra for "acao" (comparação de caracteres acentuados), escreva "igual".',
+                'Se a palavra não for "acao" (comparação de caracteres acentuados), escreva "errado".',
+                'Se a palavra começa com "AC" (comparação de caracteres acentuados), escreva "começa".',
+                'Se "çã" estiver na palavra (comparação de caracteres acentuados), escreva "está".',
+                'Se "cao" estiver na palavra (comparação de caracteres acentuados), escreva "está sem acento".',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['igual', 'começa', 'está', 'está sem acento']);
+        });
+
+        it('O qualificador é registrado na condição', () => {
+            const [se] = analisar(['Se a palavra for "acao" (comparação de caracteres acentuados), escreva "s".']);
+            expect(se.condicao.operador).toBe('igual');
+            expect(se.condicao.ignorarAcentos).toBe(true);
+        });
+
+        it('Textos em estruturas também são comparados sem diferenciar maiúsculas', async () => {
+            const saidas = await executar([
+                'Uma ficha é uma estrutura com uma string denominada chave.',
+                'Atribua "Nome" para a chave desta ficha.',
+                'Atribua "NOME" para a chave desta segunda ficha.',
+                'Se a ficha for a segunda ficha, escreva "iguais".',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['iguais']);
+        });
+
+        it.each([
+            ['Se a palavra for "acao" (sem acentos), escreva "s".', /Qualificador desconhecido em uma condição: \(sem acentos\)/],
+            ['Se a palavra estiver em branco (comparação de caracteres acentuados), escreva "s".', /só pode ser usado em condições que comparam valores/],
+        ])('"%s"', (frase, mensagem) => {
+            expect(() => analisar([frase])).toThrow(mensagem);
         });
     });
 });

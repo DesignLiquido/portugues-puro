@@ -36,6 +36,20 @@ import { DESTRUIDO, LISTA_DONA, RegistroTipos, TIPO_ESTRUTURA, alternativasDoCam
 import { Conceito } from "./conceito";
 import { SinalDiga, SinalPare, SinalReitere, SinalRetorne } from "./sinais-controle";
 
+/**
+ * Prepara um texto para comparação: em minúsculas e, se pedido, sem acentos.
+ * Cada caractere vira exatamente um caractere, para que as posições continuem valendo no texto original.
+ */
+export function textoComparavel(texto: string, semAcentos: boolean): string {
+    let resultado = '';
+    for (const caractere of texto.split('')) {
+        let convertido = caractere.toLowerCase();
+        if (semAcentos) convertido = convertido.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        resultado += convertido.length === 1 ? convertido : caractere;
+    }
+    return resultado;
+}
+
 export class Interpretador implements VisitanteComumInterface {
     erros: ErroInterpretador[];
     pilhaEscoposExecucao: PilhaEscoposExecucao;
@@ -658,7 +672,9 @@ export class Interpretador implements VisitanteComumInterface {
         }
 
         // Posições contadas em caracteres, como em "Insira" e em "a quantidade de caracteres".
-        const indice = declaracao.regressivamente ? texto.lastIndexOf(trecho) : texto.indexOf(trecho);
+        // Sem diferenciar maiúsculas de minúsculas, como "começa com" na biblioteca original.
+        const [onde, oque] = [textoComparavel(texto, false), textoComparavel(trecho, false)];
+        const indice = declaracao.regressivamente ? onde.lastIndexOf(oque) : onde.indexOf(oque);
         const posicao = indice + 1; // indexOf devolve -1 quando não encontra: a posição fica 0.
         await this.atribuirAoAlvo(declaracao.alvo, posicao, declaracao.linha);
         return null;
@@ -1425,8 +1441,11 @@ export class Interpretador implements VisitanteComumInterface {
      * Igualdade estrutural: estruturas são iguais quando todos os seus campos são iguais.
      * Campos de referência são iguais apenas se apontam para a mesma estrutura.
      */
-    private saoIguais(esquerda: any, direita: any): boolean {
+    private saoIguais(esquerda: any, direita: any, semAcentos = false): boolean {
         if (esquerda === direita) return true;
+        if (typeof esquerda === 'string' && typeof direita === 'string') {
+            return textoComparavel(esquerda, semAcentos) === textoComparavel(direita, semAcentos);
+        }
         if (esquerda === null || direita === null || typeof esquerda !== 'object' || typeof direita !== 'object') return false;
         // Itens e listas encadeadas são iguais apenas a si mesmos.
         if (this.tipos.ePorReferencia(esquerda[TIPO_ESTRUTURA]) || this.tipos.ePorReferencia(direita[TIPO_ESTRUTURA])) return false;
@@ -1434,7 +1453,7 @@ export class Interpretador implements VisitanteComumInterface {
         if (Array.isArray(esquerda) || Array.isArray(direita)) {
             return Array.isArray(esquerda) && Array.isArray(direita) &&
                 esquerda.length === direita.length &&
-                esquerda.every((item, i) => this.saoIguais(item, direita[i]));
+                esquerda.every((item, i) => this.saoIguais(item, direita[i], semAcentos));
         }
 
         const chaves = Object.keys(esquerda);
@@ -1443,7 +1462,7 @@ export class Interpretador implements VisitanteComumInterface {
         const referencias = this.tipos.camposReferencia(esquerda[TIPO_ESTRUTURA]);
         return chaves.every(chave =>
             Object.prototype.hasOwnProperty.call(direita, chave) &&
-            (referencias.has(chave) ? esquerda[chave] === direita[chave] : this.saoIguais(esquerda[chave], direita[chave]))
+            (referencias.has(chave) ? esquerda[chave] === direita[chave] : this.saoIguais(esquerda[chave], direita[chave], semAcentos))
         );
     }
 
@@ -1481,31 +1500,36 @@ export class Interpretador implements VisitanteComumInterface {
     async visitarExpressaoCondicao(expressao: Condicao): Promise<boolean> {
         const esquerda = await this.avaliar(expressao.esquerda);
         const direita = expressao.direita ? await this.avaliar(expressao.direita) : undefined;
+        // Textos são comparados sem diferenciar maiúsculas de minúsculas, como na biblioteca original.
+        const semAcentos = expressao.ignorarAcentos;
+        const comparavel = (valor: any) => typeof valor === 'string' ? textoComparavel(valor, semAcentos) : valor;
 
         let resultado: boolean;
         switch (expressao.operador) {
             case 'igual':
-                resultado = this.saoIguais(esquerda, direita);
+                resultado = this.saoIguais(esquerda, direita, semAcentos);
                 break;
             case 'diferente':
-                resultado = !this.saoIguais(esquerda, direita);
+                resultado = !this.saoIguais(esquerda, direita, semAcentos);
                 break;
             case 'menor':
-                resultado = esquerda < direita;
+                resultado = comparavel(esquerda) < comparavel(direita);
                 break;
             case 'maior':
-                resultado = esquerda > direita;
+                resultado = comparavel(esquerda) > comparavel(direita);
                 break;
             case 'menorOuIgual':
-                resultado = esquerda <= direita;
+                resultado = comparavel(esquerda) <= comparavel(direita);
                 break;
             case 'maiorOuIgual':
-                resultado = esquerda >= direita;
+                resultado = comparavel(esquerda) >= comparavel(direita);
                 break;
             case 'entre':
-                const fim = await this.avaliar(expressao.direitaFinal);
-                const [minimo, maximo] = direita <= fim ? [direita, fim] : [fim, direita];
-                resultado = esquerda >= minimo && esquerda <= maximo;
+                const valor = comparavel(esquerda);
+                const inicio = comparavel(direita);
+                const fim = comparavel(await this.avaliar(expressao.direitaFinal));
+                const [minimo, maximo] = inicio <= fim ? [inicio, fim] : [fim, inicio];
+                resultado = valor >= minimo && valor <= maximo;
                 break;
             case 'vazio':
                 resultado = this.eVazio(esquerda);
@@ -1521,16 +1545,16 @@ export class Interpretador implements VisitanteComumInterface {
                 break;
             case 'comeca':
             case 'termina': {
-                const texto = this.exigirTextoNaCondicao(esquerda, expressao.esquerda, expressao.operador === 'comeca' ? 'começa com' : 'termina com');
-                const trecho = this.exigirTexto(direita, expressao.direita!);
+                const texto = textoComparavel(this.exigirTextoNaCondicao(esquerda, expressao.esquerda, expressao.operador === 'comeca' ? 'começa com' : 'termina com'), semAcentos);
+                const trecho = textoComparavel(this.exigirTexto(direita, expressao.direita!), semAcentos);
                 resultado = expressao.operador === 'comeca' ? texto.startsWith(trecho) : texto.endsWith(trecho);
                 break;
             }
             case 'contem':
-                resultado = this.contem(esquerda, expressao.esquerda, direita, expressao.direita!, 'contém');
+                resultado = this.contem(esquerda, expressao.esquerda, direita, expressao.direita!, 'contém', semAcentos);
                 break;
             case 'contido':
-                resultado = this.contem(direita, expressao.direita!, esquerda, expressao.esquerda, 'estiver em');
+                resultado = this.contem(direita, expressao.direita!, esquerda, expressao.esquerda, 'estiver em', semAcentos);
                 break;
         }
 
@@ -1549,7 +1573,7 @@ export class Interpretador implements VisitanteComumInterface {
     /**
      * Se um texto contém um trecho, ou se uma lista encadeada contém um item.
      */
-    private contem(recipiente: any, construtoRecipiente: Construto, conteudo: any, construtoConteudo: Construto, operacao: string): boolean {
+    private contem(recipiente: any, construtoRecipiente: Construto, conteudo: any, construtoConteudo: Construto, operacao: string, semAcentos: boolean): boolean {
         const item = recipiente !== null && typeof recipiente === 'object' ? this.tipos.itemDaLista(recipiente[TIPO_ESTRUTURA]) : undefined;
         if (item) {
             if (conteudo === undefined || conteudo === null) return false;
@@ -1558,7 +1582,7 @@ export class Interpretador implements VisitanteComumInterface {
         }
 
         const texto = this.exigirTextoNaCondicao(recipiente, construtoRecipiente, operacao);
-        return texto.includes(this.exigirTexto(conteudo, construtoConteudo));
+        return textoComparavel(texto, semAcentos).includes(textoComparavel(this.exigirTexto(conteudo, construtoConteudo), semAcentos));
     }
 
     async visitarExpressaoAcessoPossessivo(expressao: AcessoPossessivo): Promise<any> {
