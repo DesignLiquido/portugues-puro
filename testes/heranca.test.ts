@@ -72,6 +72,30 @@ describe('Tipos base de estruturas', () => {
             expect(saidas).toEqual(['{"coordenada x":0,"coordenada y":0}', '{"largura":0,"raio":0}']);
         });
 
+        it('Com um campo só no tipo base, um campo novo do mesmo tipo é herança, não sobreposição', async () => {
+            const saidas = await executar([
+                'Uma etiqueta é uma estrutura com uma string denominada texto.',
+                'Uma etiqueta datada é uma etiqueta com uma string denominada data.',
+                'Uma tarefa é uma lista com uma string denominada título.',
+                'Uma tarefa datada é uma tarefa com uma string denominada prazo.',
+                'Crie uma tarefa datada.',
+                'Escreva a etiqueta datada.',
+                'Escreva a tarefa datada.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"texto":"","data":""}', '{"título":"","prazo":""}']);
+        });
+
+        it('Se algum campo repete o nome do campo do tipo base na mesma posição, é herança, não sobreposição', async () => {
+            const saidas = await executar([
+                'Um ponto é uma estrutura com um número denominado x e um número denominado y.',
+                'Um ponto marcado é um ponto com um número denominado x e um número denominado marca.',
+                'Escreva o ponto marcado.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"x":0,"y":0,"marca":0}']);
+        });
+
         it('A herança vale em cadeia e com o tipo base definido depois', async () => {
             const saidas = await executar([
                 'Uma caixa enfeitada é uma caixa colorida com uma string denominada enfeite.',

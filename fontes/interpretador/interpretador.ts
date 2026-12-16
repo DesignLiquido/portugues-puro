@@ -148,10 +148,14 @@ export class Interpretador implements VisitanteComumInterface {
      * os do tipo base, na ordem dele, seguidos dos novos. Um campo declarado com o nome de um campo
      * do tipo base fica na posição dele, com a nova declaração.
      *
-     * Quando os primeiros campos declarados correspondem, um a um, aos tipos dos campos do tipo base,
-     * a estrutura é uma sobreposição, como no compilador original, e fica só com os seus campos:
-     * "Uma localização é um par de números com uma coordenada X e uma coordenada Y." dá novos nomes
-     * aos dois números, e "Uma caixa arredondada é uma caixa com ..." pode repetir os campos da caixa.
+     * A estrutura é uma sobreposição, como no compilador original, e fica só com os seus campos, quando
+     * o tipo base tem dois campos ou mais e os primeiros campos declarados correspondem, um a um, aos
+     * tipos deles, com outros nomes: "Uma localização é um par de números com uma coordenada X e uma
+     * coordenada Y." dá novos nomes aos dois números. Com um campo só, não há como distinguir um novo
+     * nome de um campo novo, e o campo é tido como novo.
+     *
+     * Campos com os nomes dos campos do tipo base os redeclaram, então "Uma caixa arredondada é uma
+     * caixa com ...", que repete os campos da caixa e acrescenta o raio, também funciona.
      */
     private camposComHeranca(nomeBase: string, proprios: CampoEstrutura[]): CampoEstrutura[] {
         if (['estrutura', 'lista'].includes(nomeBase)) return proprios;
@@ -177,8 +181,9 @@ export class Interpretador implements VisitanteComumInterface {
             const tipo = this.tipos.resolverPorPrefixo(campo.tipo ?? campo.nome);
             return `${tipo ? this.tipos.raiz(tipo.nome)?.nome ?? tipo.nome : campo.tipo ?? campo.nome}×${campo.quantidade ?? 1}`;
         };
-        const sobreposicao = proprios.length >= camposBase.length &&
-            camposBase.every((campo, posicao) => formato(campo) === formato(proprios[posicao]));
+        const sobreposicao = camposBase.length >= 2 && proprios.length >= camposBase.length &&
+            camposBase.every((campo, posicao) =>
+                formato(campo) === formato(proprios[posicao]) && campo.nome !== proprios[posicao].nome);
         if (sobreposicao) return proprios;
 
         const campos = camposBase.map(campo => proprios.find(proprio => proprio.nome === campo.nome) ?? campo);
