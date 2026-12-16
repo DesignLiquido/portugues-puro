@@ -78,7 +78,7 @@ Os relatórios de cobertura de código ficam no diretório `/coverage/lcov-repor
 A tabela de caracteres com nome (`fontes/interpretador/caracteres-nomeados.ts`), como "a quebra de linha" e "a vírgula", é gerada a partir da biblioteca padrão do [Português Puro original](https://github.com/leonelsanchesdasilva/Portugues-Puro). Para gerá-la de novo, execute:
 
 ```
-yarn gerar-caracteres-nomeados "<caminho>/PAL-1000/Biblioteca padrão.pop"
+yarn gerar-caracteres-nomeados "fontes/Biblioteca padrão.pop"
 ```
 
 #### Exemplos do original
@@ -86,7 +86,7 @@ yarn gerar-caracteres-nomeados "<caminho>/PAL-1000/Biblioteca padrão.pop"
 Para medir o quanto do código do Português Puro original este interpretador já entende, execute:
 
 ```
-yarn executar-exemplos "<caminho>/PAL-1000" "<caminho>/recursos/Algoritmos de Exemplo/CEL-1000"
+yarn executar-exemplos "exemplos/<pasta do exemplo>"
 ```
 
 Cada pasta com código-fonte é lida como um programa, como faz o compilador original. O relatório mostra, por programa, quantas declarações foram lidas, quantas falharam e a primeira falha, e ao final agrupa as falhas mais frequentes. Com `--executar`, os programas sem falhas de leitura também são executados por alguns segundos, a partir da rotina "execute o programa".
