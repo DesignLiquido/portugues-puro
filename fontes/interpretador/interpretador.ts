@@ -15,6 +15,7 @@ import { Declaracao } from "../declaracoes/declaracao";
 import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
 import { Esvazie } from "../declaracoes/esvazie";
+import { Permute } from "../declaracoes/permute";
 import { Estrutura } from "../declaracoes/estrutura";
 import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../declaracoes/listas";
 import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
@@ -559,6 +560,78 @@ export class Interpretador implements VisitanteComumInterface {
         return null;
     }
 
+    /**
+     * Os campos que encadeiam uma lista só mudam por Acrescente, Insira e Remova;
+     * alterá-los diretamente deixaria a lista inconsistente.
+     */
+    private exigirCampoAlteravel(alvo: AcessoPossessivo, dono: any, chave: string, participio: string, linha: number): void {
+        const tipoDono = dono[TIPO_ESTRUTURA];
+        if (!this.tipos.camposDeEncadeamento(tipoDono).has(chave) && !this.tipos.itemDaLista(tipoDono)) return;
+
+        throw new ErroEmTempoDeExecucao(
+            undefined,
+            `"${alvo.campo}" encadeia uma lista e não pode ser ${participio} diretamente. ` +
+            `Use "Remova" e "Insira" para mudar os itens de lugar, ou trabalhe com a lista inteira, como em "Esvazie os vértices."`,
+            linha
+        );
+    }
+
+    async visitarDeclaracaoPermute(declaracao: Permute): Promise<any> {
+        const lados = await Promise.all([declaracao.primeiro, declaracao.segundo].map(async alvo => {
+            let tipo: string | undefined;
+            if (alvo instanceof AcessoPossessivo) {
+                const dono = await this.avaliarDonoDoCampo(alvo);
+                const chave = this.chaveCampo(dono, alvo.campo);
+                this.exigirCampoAlteravel(alvo, dono, chave, 'permutado', declaracao.linha);
+                const campo = this.tipos.campo(dono[TIPO_ESTRUTURA], chave);
+                tipo = campo ? this.tipos.resolverPorPrefixo(campo.tipo ?? campo.nome)?.nome : undefined;
+            }
+            const conceito = await this.vincularArgumento(alvo, '');
+            return { alvo, conceito, tipo: tipo ?? conceito.tipo };
+        }));
+        const [primeiro, segundo] = lados;
+        const [valorPrimeiro, valorSegundo] = [primeiro.conceito.valor, segundo.conceito.valor];
+
+        // Listas encadeadas trocam os seus itens e continuam sendo as mesmas listas.
+        const itemPrimeiro = valorPrimeiro !== null && typeof valorPrimeiro === 'object' ? this.tipos.itemDaLista(valorPrimeiro[TIPO_ESTRUTURA]) : undefined;
+        const itemSegundo = valorSegundo !== null && typeof valorSegundo === 'object' ? this.tipos.itemDaLista(valorSegundo[TIPO_ESTRUTURA]) : undefined;
+        if (itemPrimeiro || itemSegundo) {
+            if (itemPrimeiro !== itemSegundo) {
+                throw new ErroEmTempoDeExecucao(
+                    undefined,
+                    `"${this.descrever(primeiro.alvo)}" e "${this.descrever(segundo.alvo)}" precisam ser listas de itens do mesmo tipo para serem permutadas.`,
+                    declaracao.linha
+                );
+            }
+            if (valorPrimeiro === valorSegundo) return null;
+
+            const item = itemPrimeiro!;
+            for (const chave of [`primeiro ${item}`, `último ${item}`]) {
+                [valorPrimeiro[chave], valorSegundo[chave]] = [valorSegundo[chave], valorPrimeiro[chave]];
+            }
+            for (const lista of [valorPrimeiro, valorSegundo]) {
+                for (let atual = lista[`primeiro ${item}`]; atual; atual = atual[`próximo ${item}`]) atual[LISTA_DONA] = lista;
+            }
+            return null;
+        }
+
+        // Cada lado precisa aceitar o valor do outro: um número não recebe um texto.
+        for (const [destino, valor, origem] of [[primeiro, valorSegundo, segundo], [segundo, valorPrimeiro, primeiro]] as const) {
+            if (destino.tipo && !this.compativel(valor, destino.tipo)) {
+                throw new ErroEmTempoDeExecucao(
+                    undefined,
+                    `Não é possível permutar "${this.descrever(primeiro.alvo)}" com "${this.descrever(segundo.alvo)}": ` +
+                    `"${this.descrever(destino.alvo)}" é do tipo "${destino.tipo}" e não aceita o valor de "${this.descrever(origem.alvo)}".`,
+                    declaracao.linha
+                );
+            }
+        }
+
+        primeiro.conceito.valor = valorSegundo;
+        segundo.conceito.valor = valorPrimeiro;
+        return null;
+    }
+
     async visitarDeclaracaoEsvazie(declaracao: Esvazie): Promise<any> {
         const alvo = declaracao.alvo;
 
@@ -567,16 +640,7 @@ export class Interpretador implements VisitanteComumInterface {
             const chave = this.chaveCampo(dono, alvo.campo);
             const tipoDono = dono[TIPO_ESTRUTURA];
 
-            // Os campos que encadeiam uma lista só mudam por Acrescente, Insira e Remova;
-            // alterá-los diretamente deixaria a lista inconsistente.
-            if (this.tipos.camposDeEncadeamento(tipoDono).has(chave) || this.tipos.itemDaLista(tipoDono)) {
-                throw new ErroEmTempoDeExecucao(
-                    undefined,
-                    `"${alvo.campo}" encadeia uma lista e não pode ser esvaziado diretamente. ` +
-                    `Use "Remova" para retirar um item, ou esvazie a lista inteira, como em "Esvazie os vértices."`,
-                    declaracao.linha
-                );
-            }
+            this.exigirCampoAlteravel(alvo, dono, chave, 'esvaziado', declaracao.linha);
 
             const valor = dono[chave];
             if (this.esvaziarLista(valor)) return null;

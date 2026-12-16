@@ -25,6 +25,7 @@ import tiposDeSimbolos from "../tipos-de-simbolos";
 import { distintivos, pluraisDoTipo } from "../interpretador/registro-tipos";
 import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../declaracoes/listas";
 import { Esvazie } from "../declaracoes/esvazie";
+import { Permute } from "../declaracoes/permute";
 
 /**
  * Contrações que indicam posse: "a largura DESTA caixa".
@@ -1348,6 +1349,20 @@ export class AvaliadorSintatico {
         return new Obtenha(verbo.linha, alvo, origem, regressivamente);
     }
 
+    /** Permute <referência> com <referência>. */
+    private declaracaoPermute(): Permute {
+        const verbo = this.avancarEDevolverAnterior();
+        const exemplo = `Ex.: "Permute o numerador desta fração com o denominador desta fração."`;
+        const primeiro = this.referencia(`Esperado o que permutar após "${verbo.lexema}". ${exemplo}`);
+        if (!this.simboloAtualECom()) {
+            throw this.erro(this.simboloAtual(), `Esperado "com" após o primeiro valor em "${verbo.lexema}". ${exemplo}`);
+        }
+        this.avancarEDevolverAnterior();
+        const segundo = this.referencia(`Esperado o segundo valor após "com". ${exemplo}`);
+        this.consumirFimDeDeclaracao();
+        return new Permute(verbo.linha, primeiro, segundo);
+    }
+
     /** Esvazie <referência>. */
     private declaracaoEsvazie(): Esvazie {
         const verbo = this.avancarEDevolverAnterior();
@@ -1471,7 +1486,7 @@ export class AvaliadorSintatico {
      * O comando é guardado para ser executado se nenhuma rotina aceitar os tipos dos argumentos.
      */
     private alternativaNativa(inicio: number, verbo: string): Declaracao | undefined {
-        if (!['crie', 'acrescente', 'remova', 'insira', 'esvazie', 'obtenha', 'classifique', 'subdivida', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
+        if (!['crie', 'acrescente', 'remova', 'insira', 'esvazie', 'obtenha', 'classifique', 'subdivida', 'permute', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
             return undefined;
         }
 
@@ -1522,6 +1537,7 @@ export class AvaliadorSintatico {
                 if (verbo === 'obtenha') return this.declaracaoObtenha();
                 if (verbo === 'classifique') return this.declaracaoClassifique();
                 if (verbo === 'subdivida') return this.declaracaoSubdivida();
+                if (verbo === 'permute') return this.declaracaoPermute();
                 throw this.erro(
                     this.simbolos[this.atual],
                     `Declaração não reconhecida iniciada por "${this.simbolos[this.atual].lexema}": ` +
