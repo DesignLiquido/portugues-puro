@@ -238,6 +238,50 @@ describe('Tipos base de estruturas', () => {
             expect(saidas).toEqual(['3']);
         });
 
+        it('Do tipo base para um tipo derivado, o alvo recebe os campos do valor e conserva os demais', async () => {
+            const saidas = await executar([
+                caixa,
+                caixaArredondada,
+                'Atribua 5 para o raio desta caixa arredondada.',
+                'Atribua 3 para a largura desta caixa.',
+                'Atribua a caixa para a caixa arredondada.',
+                'Escreva a caixa arredondada.',
+                'Atribua 9 para a largura desta caixa.',
+                'Escreva a largura desta caixa arredondada.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"largura":3,"raio":5}', '3']);
+        });
+
+        it('Do tipo base para um tipo derivado em vários níveis, e para campos de estruturas', async () => {
+            const saidas = await executar([
+                caixa,
+                caixaArredondada,
+                'Uma caixa macia é uma caixa arredondada.',
+                'Um desenho é uma estrutura com uma caixa macia denominada moldura.',
+                'Atribua 2 para o raio desta moldura deste desenho.',
+                'Atribua 7 para a largura desta caixa.',
+                'Atribua a caixa para a moldura deste desenho.',
+                'Escreva a moldura deste desenho.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"largura":7,"raio":2}']);
+        });
+
+        it('Do tipo base para um tipo derivado, os campos são copiados pela posição', async () => {
+            const saidas = await executar([
+                'Um par de números é uma estrutura com um número denominado número X e um número denominado número Y.',
+                'Uma localização é um par de números com um número denominado coordenada X, um número denominado coordenada Y e uma string denominada rótulo.',
+                'Atribua "origem" para o rótulo desta localização.',
+                'Atribua 10 para o número X deste par de números.',
+                'Atribua 20 para o número Y deste par de números.',
+                'Atribua o par de números para a localização.',
+                'Escreva a localização.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"coordenada x":10,"coordenada y":20,"rótulo":"origem"}']);
+        });
+
         it('Conceitos sem tipo, ou do mesmo tipo, recebem o valor inteiro', async () => {
             const saidas = await executar([
                 caixa,

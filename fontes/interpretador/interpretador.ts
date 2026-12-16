@@ -288,7 +288,7 @@ export class Interpretador implements VisitanteComumInterface {
         // Campos de referência guardam a própria estrutura; os demais alvos guardam uma cópia.
         const valorResolvido = await this.eCampoReferencia(declaracao.conceitoAlvo)
             ? valorAvaliado
-            : this.truncarParaOTipo(this.clonarValor(valorAvaliado), await this.tipoDoAlvo(declaracao.conceitoAlvo));
+            : await this.ajustarAoAlvo(this.clonarValor(valorAvaliado), declaracao.conceitoAlvo);
         if (declaracao.nome) { // Se a declaração tiver um nome ao invés de um valor literal, 
             this.pilhaEscoposExecucao.atribuirVariavel(declaracao.nome, valorResolvido); // atribui o valor à variável.
             return valorResolvido;
@@ -310,26 +310,49 @@ export class Interpretador implements VisitanteComumInterface {
     }
 
     /**
-     * Ao atribuir uma estrutura de um tipo derivado a um conceito do tipo base, o conceito continua
-     * do tipo base, como na cópia de memória do compilador original: recebe os campos do valor na
-     * ordem em que aparecem, até completar os seus. "Atribua a caixa arredondada para a caixa."
-     * copia a largura, mas não o raio. Um campo de tipo incompatível fica com o valor inicial.
+     * Atribuições entre um tipo de estrutura e o seu tipo base mantêm o tipo do alvo, como na cópia
+     * de memória do compilador original, que copia os campos na ordem em que aparecem:
+     *
+     * - de um tipo derivado para o tipo base, o alvo recebe só os campos que tem:
+     *   "Atribua a caixa arredondada para a caixa." copia a largura, mas não o raio;
+     * - do tipo base para um tipo derivado, o alvo recebe os campos que o valor tem e conserva os demais:
+     *   "Atribua a caixa para a caixa arredondada." copia a largura e mantém o raio.
+     *
+     * Um campo de tipo incompatível não é copiado.
      */
-    private truncarParaOTipo(valor: any, tipoDestino: string | undefined): any {
-        if (!tipoDestino || valor === null || typeof valor !== 'object' || Array.isArray(valor)) return valor;
+    private async ajustarAoAlvo(valor: any, alvo: Construto): Promise<any> {
+        if (valor === null || typeof valor !== 'object' || Array.isArray(valor)) return valor;
         const tipoDoValor = valor[TIPO_ESTRUTURA];
-        if (!tipoDoValor || tipoDoValor === tipoDestino || !this.tipos.derivaDe(tipoDoValor, tipoDestino)) return valor;
-        if (!this.tipos.raiz(tipoDestino)?.campos || this.tipos.ePorReferencia(tipoDestino)) return valor;
-        return this.copiarPorPosicao(valor, tipoDestino);
+        const tipoDestino = await this.tipoDoAlvo(alvo);
+        if (!tipoDoValor || !tipoDestino || tipoDoValor === tipoDestino) return valor;
+        if (!this.tipos.raiz(tipoDestino)?.campos || this.tipos.ePorReferencia(tipoDestino) || this.tipos.ePorReferencia(tipoDoValor)) return valor;
+
+        if (this.tipos.derivaDe(tipoDoValor, tipoDestino)) return this.copiarPorPosicao(valor, tipoDestino);
+        if (this.tipos.derivaDe(tipoDestino, tipoDoValor)) {
+            const atual = await this.valorDoAlvo(alvo);
+            const base = atual !== null && typeof atual === 'object' && atual[TIPO_ESTRUTURA] === tipoDestino ? atual : undefined;
+            return this.copiarPorPosicao(valor, tipoDestino, base);
+        }
+        return valor;
+    }
+
+    /** O valor atual de um conceito ou campo, sem alterá-lo. */
+    private async valorDoAlvo(alvo: Construto): Promise<any> {
+        if (alvo instanceof ReferenciaContexto) return this.resolverConceito(alvo).valor;
+        if (alvo instanceof AcessoPossessivo) {
+            const dono = await this.avaliarDonoDoCampo(alvo);
+            return dono[this.chaveCampo(dono, alvo.campo)];
+        }
+        return undefined;
     }
 
     /**
      * Uma estrutura do tipo informado, com os campos de um valor copiados na ordem em que aparecem,
-     * como a cópia de memória do compilador original. Campos que sobram ficam com o valor inicial,
-     * e também os que receberiam um valor de tipo incompatível.
+     * como a cópia de memória do compilador original. Os campos que sobram, e os que receberiam um
+     * valor de tipo incompatível, vêm de `base` (uma cópia dela) ou ficam com o valor inicial.
      */
-    private copiarPorPosicao(valor: any, tipoDestino: string): any {
-        const copia = this.tipos.valorPadrao(tipoDestino);
+    private copiarPorPosicao(valor: any, tipoDestino: string, base?: any): any {
+        const copia = base ? this.clonarValor(base) : this.tipos.valorPadrao(tipoDestino);
         const camposDoValor = Object.keys(valor);
         Object.keys(copia).forEach((chave, posicao) => {
             if (posicao >= camposDoValor.length) return;
