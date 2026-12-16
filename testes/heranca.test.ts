@@ -355,4 +355,83 @@ describe('Tipos base de estruturas', () => {
             expect(saidas).toEqual(['{"largura":0,"raio":5}']);
         });
     });
+
+    describe('Itens de lista', () => {
+        const tarefa = 'Uma tarefa é uma lista com uma string denominada título e um número denominado prioridade.';
+
+        it('Um item derivado herda os campos de dados e acrescenta os seus', async () => {
+            const saidas = await executar([
+                tarefa,
+                'Uma tarefa urgente é uma tarefa com uma string denominada prazo.',
+                'Crie uma tarefa urgente.',
+                'Atribua "Pagar contas" para o título desta tarefa urgente.',
+                'Atribua "hoje" para o prazo desta tarefa urgente.',
+                'Escreva a tarefa urgente.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"título":"Pagar contas","prioridade":0,"prazo":"hoje"}']);
+        });
+
+        it('Itens derivados entram nas listas do tipo original, junto com os demais itens', async () => {
+            const saidas = await executar([
+                tarefa,
+                'Uma tarefa urgente é uma tarefa com uma string denominada prazo.',
+                'Crie uma tarefa.',
+                'Atribua "Ler" para o título desta tarefa.',
+                'Acrescente a tarefa para as tarefas.',
+                'Crie uma tarefa urgente.',
+                'Atribua "Pagar" para o título desta tarefa urgente.',
+                'Acrescente a tarefa urgente para as tarefas.',
+                'Atribua a primeira tarefa destas tarefas para uma atual.',
+                'Escreva o título desta atual.',
+                'Atribua a próxima tarefa desta atual para a atual.',
+                'Escreva o título desta atual.',
+                'Escreva as tarefas.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['Ler', 'Pagar', '[{"título":"Ler","prioridade":0},{"título":"Pagar","prioridade":0,"prazo":""}]']);
+        });
+
+        it('Rotinas para o item original aceitam os itens derivados', async () => {
+            const saidas = await executar([
+                tarefa,
+                'Uma tarefa urgente é uma tarefa com uma string denominada prazo.',
+                'Rotina para que se anuncie uma tarefa:',
+                '  Escreva o título desta tarefa.',
+                'Crie uma tarefa urgente.',
+                'Atribua "Pagar" para o título desta tarefa urgente.',
+                'Anuncie a tarefa urgente.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['Pagar']);
+        });
+
+        it('Itens derivados de itens derivados, e com o tipo base definido depois', async () => {
+            const saidas = await executar([
+                'Uma tarefa crítica é uma tarefa urgente com um sinalizador denominado bloqueante.',
+                'Uma tarefa urgente é uma tarefa com uma string denominada prazo.',
+                tarefa,
+                'Crie uma tarefa crítica.',
+                'Acrescente a tarefa crítica para as tarefas.',
+                'Escreva a tarefa crítica.',
+                'Escreva as tarefas.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual([
+                '{"título":"","prioridade":0,"prazo":"","bloqueante":false}',
+                '[{"título":"","prioridade":0,"prazo":"","bloqueante":false}]',
+            ]);
+        });
+
+        it('A sobreposição também vale para itens', async () => {
+            const saidas = await executar([
+                tarefa,
+                'Uma nota é uma tarefa com uma string denominada texto e um número denominado ordem.',
+                'Crie uma nota.',
+                'Escreva a nota.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"texto":"","ordem":0}']);
+        });
+    });
 });

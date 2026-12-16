@@ -156,8 +156,22 @@ export class Interpretador implements VisitanteComumInterface {
     private camposComHeranca(nomeBase: string, proprios: CampoEstrutura[]): CampoEstrutura[] {
         if (['estrutura', 'lista'].includes(nomeBase)) return proprios;
         const base = this.tipos.resolverPorPrefixo(nomeBase);
-        const camposBase = base ? this.tipos.raiz(base.nome)?.campos : undefined;
-        if (!base || !camposBase || this.tipos.ePorReferencia(base.nome)) return proprios;
+        let camposBase = base ? this.tipos.raiz(base.nome)?.campos : undefined;
+        if (!base || !camposBase || this.tipos.itemDaLista(base.nome) || this.tipos.derivaDe(base.nome, 'listas')) return proprios;
+
+        // Itens de lista derivados ("Uma tarefa urgente é uma tarefa com uma data.") herdam os campos de
+        // dados e mantêm os de encadeamento do item original, que vêm por último, como em "é uma lista".
+        const encadeamento = this.tipos.camposDeEncadeamento(base.nome);
+        if (encadeamento.size > 0) {
+            const camposDeEncadeamento = camposBase.filter(campo => encadeamento.has(campo.nome));
+            camposBase = camposBase.filter(campo => !encadeamento.has(campo.nome));
+            const proprioSemEncadeamento = proprios.filter(campo => !encadeamento.has(campo.nome));
+            return [...this.camposComHerancaDeDados(camposBase, proprioSemEncadeamento), ...camposDeEncadeamento];
+        }
+        return this.camposComHerancaDeDados(camposBase, proprios);
+    }
+
+    private camposComHerancaDeDados(camposBase: CampoEstrutura[], proprios: CampoEstrutura[]): CampoEstrutura[] {
 
         const formato = (campo: CampoEstrutura) => {
             const tipo = this.tipos.resolverPorPrefixo(campo.tipo ?? campo.nome);

@@ -182,10 +182,22 @@ export class RegistroTipos {
      * que não aparecem ao escrever o item.
      */
     camposDeEncadeamento(nomeTipo: string | undefined): Set<string> {
-        if (!nomeTipo || !this.derivaDe(nomeTipo, 'lista')) return new Set();
-        const raiz = this.raiz(nomeTipo);
-        if (!raiz || raiz.nome === 'lista') return new Set();
-        return new Set([`próximo ${raiz.nome}`, `${raiz.nome} anterior`]);
+        const item = this.tipoDeItemOriginal(nomeTipo);
+        return item ? new Set([`próximo ${item}`, `${item} anterior`]) : new Set();
+    }
+
+    /**
+     * O tipo de item definido com "é uma lista" de que um tipo deriva: "tarefa" para "tarefa urgente"
+     * em "Uma tarefa urgente é uma tarefa com uma data.". Os campos de encadeamento levam o nome dele,
+     * para que itens derivados possam estar nas listas do tipo original.
+     */
+    tipoDeItemOriginal(nomeTipo: string | undefined): string | undefined {
+        let definicao = nomeTipo ? this.obter(nomeTipo) : undefined;
+        for (let i = 0; definicao && i < PROFUNDIDADE_MAXIMA; i++) {
+            if (definicao.base === 'lista' && definicao.nome !== 'lista') return definicao.nome;
+            definicao = definicao.base ? this.obter(definicao.base) : undefined;
+        }
+        return undefined;
     }
 
     /** A definição de um campo na estrutura de um tipo. */
