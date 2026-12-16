@@ -1519,9 +1519,46 @@ export class Interpretador implements VisitanteComumInterface {
             case 'inativo':
                 resultado = esquerda !== true;
                 break;
+            case 'comeca':
+            case 'termina': {
+                const texto = this.exigirTextoNaCondicao(esquerda, expressao.esquerda, expressao.operador === 'comeca' ? 'começa com' : 'termina com');
+                const trecho = this.exigirTexto(direita, expressao.direita!);
+                resultado = expressao.operador === 'comeca' ? texto.startsWith(trecho) : texto.endsWith(trecho);
+                break;
+            }
+            case 'contem':
+                resultado = this.contem(esquerda, expressao.esquerda, direita, expressao.direita!, 'contém');
+                break;
+            case 'contido':
+                resultado = this.contem(direita, expressao.direita!, esquerda, expressao.esquerda, 'estiver em');
+                break;
         }
 
         return expressao.negada ? !resultado : resultado;
+    }
+
+    private exigirTextoNaCondicao(valor: any, construto: Construto, operacao: string): string {
+        if (typeof valor === 'string') return valor;
+        throw new ErroEmTempoDeExecucao(
+            undefined,
+            `"${this.descrever(construto)}" não é um texto, então não pode ser usado em "${operacao}".`,
+            construto.linha
+        );
+    }
+
+    /**
+     * Se um texto contém um trecho, ou se uma lista encadeada contém um item.
+     */
+    private contem(recipiente: any, construtoRecipiente: Construto, conteudo: any, construtoConteudo: Construto, operacao: string): boolean {
+        const item = recipiente !== null && typeof recipiente === 'object' ? this.tipos.itemDaLista(recipiente[TIPO_ESTRUTURA]) : undefined;
+        if (item) {
+            if (conteudo === undefined || conteudo === null) return false;
+            this.exigirItem(conteudo, construtoConteudo, item, operacao);
+            return conteudo[LISTA_DONA] === recipiente;
+        }
+
+        const texto = this.exigirTextoNaCondicao(recipiente, construtoRecipiente, operacao);
+        return texto.includes(this.exigirTexto(conteudo, construtoConteudo));
     }
 
     async visitarExpressaoAcessoPossessivo(expressao: AcessoPossessivo): Promise<any> {

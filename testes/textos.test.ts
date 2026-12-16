@@ -3,6 +3,7 @@ import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sint
 import { Interpretador } from "../fontes/interpretador/interpretador";
 import { Encontre } from "../fontes/declaracoes/encontre";
 import { Chamada } from "../fontes/declaracoes/chamada";
+import { Se } from "../fontes/declaracoes/se";
 
 describe('Posições em textos', () => {
     let lexador: Lexador;
@@ -159,6 +160,91 @@ describe('Posições em textos', () => {
         it('Não pode ser alterada', async () => {
             await executar(['Atribua "abc" para uma string.', 'Atribua 5 para a quantidade de caracteres desta string.']);
             expect(mensagemDeErro()).toMatch(/"string" não é uma estrutura, então não possui o campo "quantidade de caracteres"/);
+        });
+    });
+
+    describe('Condições sobre textos', () => {
+        it.each([
+            ['Se a string começa com "ab", escreva "s".', 'comeca', false, 'string'],
+            ['Se o nome do arquivo não termina com ".pop", escreva "s".', 'termina', true, 'nome do arquivo'],
+            ['Se as strings começarem com o prefixo, escreva "s".', 'comeca', false, 'strings'],
+            ['Se a string terminar com o sufixo, escreva "s".', 'termina', false, 'string'],
+            ['Se a string contém ",", escreva "s".', 'contem', false, 'string'],
+            ['Se a string não contiver o separador, escreva "s".', 'contem', true, 'string'],
+            ['Se o trecho estiver na string, escreva "s".', 'contido', false, 'trecho'],
+            ['Se o trecho não estiver no nome do arquivo, escreva "s".', 'contido', true, 'trecho'],
+            ['Se o trecho estiver em "abc", escreva "s".', 'contido', false, 'trecho'],
+            ['Se a string estiver em branco, escreva "s".', 'vazio', false, 'string'],
+        ])('"%s"', (frase, operador, negada, esquerda) => {
+            const [se] = analisar([frase]);
+            expect(se).toBeInstanceOf(Se);
+            expect(se.condicao.operador).toBe(operador);
+            expect(se.condicao.negada).toBe(negada);
+            expect(se.condicao.esquerda.nome).toBe(esquerda);
+        });
+
+        it('Palavras como "começa" continuam podendo fazer parte de nomes', async () => {
+            const saidas = await executar([
+                'Atribua "x" para a string começa.',
+                'Atribua "y" para o termina.',
+                'Escreva a string começa junto com o termina.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['xy']);
+        });
+
+        it('Avalia as condições, diferenciando maiúsculas de minúsculas', async () => {
+            const saidas = await executar([
+                'Atribua "programa.pop" para o nome do arquivo.',
+                'Atribua ".pop" para um sufixo.',
+                'Se o nome do arquivo começa com "prog", escreva "começa".',
+                'Se o nome do arquivo começa com "Prog", escreva "errado".',
+                'Se o nome do arquivo não começa com "pop", escreva "não começa".',
+                'Se o nome do arquivo terminar com o sufixo, escreva "termina".',
+                'Se o nome do arquivo termina com ".POP", escreva "errado".',
+                'Se o nome do arquivo contém "ma.p", escreva "contém".',
+                'Se o nome do arquivo não contiver "x", escreva "não contém".',
+                'Se o sufixo estiver no nome do arquivo, escreva "está".',
+                'Se "x" não estiver no nome do arquivo, escreva "não está".',
+                'Se "ama" estiver em "programa", escreva "está em".',
+                'Se o nome do arquivo começa com "", escreva "vazio".',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['começa', 'não começa', 'termina', 'contém', 'não contém', 'está', 'não está', 'está em', 'vazio']);
+        });
+
+        it('Uma rotina de decisão do usuário tem precedência', async () => {
+            const saidas = await executar([
+                'Função para que se determine se uma string começa com uma segunda string:',
+                '  Diga sim.',
+                'Atribua "abc" para uma string.',
+                'Se a string começa com "z", escreva "do usuário".',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['do usuário']);
+        });
+
+        it('Testa se uma lista contém um item', async () => {
+            const saidas = await executar([
+                'Uma tarefa é uma lista com uma string denominada título.',
+                'Crie uma tarefa.',
+                'Acrescente a tarefa para as tarefas.',
+                'Crie uma outra tarefa.',
+                'Se as tarefas contêm a tarefa, escreva "contém".',
+                'Se a tarefa estiver nas tarefas, escreva "está".',
+                'Se a outra tarefa não estiver nas tarefas, escreva "não está".',
+                'Se as tarefas não contiverem a outra tarefa, escreva "não contém".',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['contém', 'está', 'não está', 'não contém']);
+        });
+
+        it.each([
+            ['Atribua 5 para um número.', 'Se o número começa com "5", escreva "s".', '"número" não é um texto, então não pode ser usado em "começa com".'],
+            ['Atribua 5 para um número.', 'Se "5" estiver no número, escreva "s".', '"número" não é um texto, então não pode ser usado em "estiver em".'],
+        ])('"%s %s"', async (preparo, frase, mensagem) => {
+            await executar([preparo, frase]);
+            expect(mensagemDeErro()).toBe(mensagem);
         });
     });
 });

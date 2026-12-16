@@ -90,6 +90,13 @@ const declaracoesPermitidasEmCondicao = [
     tiposDeSimbolos.IDENTIFICADOR // Chamadas de rotinas.
 ];
 
+/** Verbos de condições sobre textos e listas, que não são verbos de ligação: "Se a string começa com "x"". */
+const verbosComCom: { [lexema: string]: 'comeca' | 'termina' } = {
+    'começa': 'comeca', 'começar': 'comeca', 'começam': 'comeca', 'começarem': 'comeca',
+    'termina': 'termina', 'terminar': 'termina', 'terminam': 'termina', 'terminarem': 'termina',
+};
+const verbosDeConter = ['contém', 'contiver', 'contêm', 'contiverem'];
+
 /** Verbos que protegem um parâmetro de rotina, como no compilador original. */
 const verbosDeProtecao = ['preserve', 'isole', 'conserve'];
 
@@ -282,6 +289,19 @@ export class AvaliadorSintatico {
     }
 
     /**
+     * "começa com", "termina com" e "contém <valor>" encerram o nome que os antecede:
+     * em "Se a string começa com "x"", o nome é "string". Sem "com" ou sem um valor depois,
+     * as palavras continuam fazendo parte de nomes.
+     */
+    private verboDeCondicaoDeTextoAtual(): boolean {
+        const lexema = this.lexemaAtual();
+        const seguinte = this.simboloSeguinte();
+        if (lexema in verbosComCom) return seguinte?.lexema.toLowerCase() === 'com';
+        if (verbosDeConter.includes(lexema)) return seguinte !== undefined && iniciosDeValor.includes(seguinte.tipo);
+        return false;
+    }
+
+    /**
      * Lê um nome composto por uma ou mais palavras: "número", "coordenada X",
      * "cursor da coluna", "caixa de texto".
      * @param pararEmConjuncao Em listas de campos, para a leitura no "e" que antecede o próximo campo.
@@ -291,6 +311,7 @@ export class AvaliadorSintatico {
         while (this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR)) {
             if (pararEmConjuncao && this.simboloAtualEConjuncaoSeparadora()) break;
             if (this.operadorAritmeticoAtual()) break;
+            if (palavras.length > 0 && this.verboDeCondicaoDeTextoAtual()) break;
             if (palavras.length > 0 && this.palavrasDeParada.has(this.lexemaAtual())) break;
             palavras.push(this.avancarEDevolverAnterior());
         }
@@ -709,7 +730,19 @@ export class AvaliadorSintatico {
             negada = true;
         }
 
-        this.consumir(tiposDeSimbolos.VERBOS, `Esperado um verbo na condição, como "for" ou "estiver".`);
+        // "começa com", "termina com" e "contém" fazem o papel do verbo.
+        const verboDeTexto = this.lexemaAtual();
+        if (verboDeTexto in verbosComCom) {
+            this.avancarEDevolverAnterior();
+            this.consumirLexema('com', `Esperado "com" após "${verboDeTexto}".`);
+            return new Condicao(linha, esquerda, verbosComCom[verboDeTexto], negada, this.valorCondicao());
+        }
+        if (verbosDeConter.includes(verboDeTexto)) {
+            this.avancarEDevolverAnterior();
+            return new Condicao(linha, esquerda, 'contem', negada, this.valorCondicao());
+        }
+
+        this.consumir(tiposDeSimbolos.VERBOS, `Esperado um verbo na condição, como "for", "estiver", "começa com" ou "contém".`);
 
         const lexema = this.lexemaAtual();
         let operador: OperadorCondicao;
@@ -749,8 +782,23 @@ export class AvaliadorSintatico {
                 return new Condicao(linha, esquerda, 'entre', negada, inicio, fim);
             case 'em':
                 this.avancarEDevolverAnterior();
-                this.consumirLexema('branco', `Esperado "branco" após "em".`);
-                return new Condicao(linha, esquerda, 'vazio', negada);
+                if (this.lexemaAtual() === 'branco') {
+                    this.avancarEDevolverAnterior();
+                    return new Condicao(linha, esquerda, 'vazio', negada);
+                }
+                // "Se o trecho estiver em "abc"", "Se o vértice estiver em uns vértices".
+                return new Condicao(linha, esquerda, 'contido', negada, this.valorCondicao());
+            case 'na':
+            case 'no':
+            case 'nas':
+            case 'nos':
+            case 'numa':
+            case 'num': {
+                // "Se o subtexto estiver na string", "Se o vértice estiver nos vértices deste polígono".
+                const contracao = this.avancarEDevolverAnterior();
+                const texto = this.continuarExpressao(this.restoReferencia(contracao, true), `Esperado um valor após "${contracao.lexema}".`, true);
+                return new Condicao(linha, esquerda, 'contido', negada, texto);
+            }
             case 'vazio':
             case 'vazia':
             case 'vazios':

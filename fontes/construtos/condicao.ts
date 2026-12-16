@@ -11,6 +11,10 @@ import { Construto } from "./construto";
  * - entre:         "Se o número estiver entre 1 e 10" (inclusivo)
  * - vazio:         "Se o texto estiver em branco", "Se o texto estiver vazio"
  * - inexistente:   "Se a caixa for inexistente"
+ * - comeca:        "Se a string começa com "x"", "Se a string começar com o prefixo"
+ * - termina:       "Se a string termina com ".pop"", "Se a string terminar com o sufixo"
+ * - contem:        "Se a string contém "x"", "Se os vértices contiverem o vértice"
+ * - contido:       "Se o subtexto estiver na string", "Se o vértice estiver nos vértices"
  * - ativo:         "Se o sinalizador estiver ativo"
  * - inativo:       "Se o sinalizador estiver inativo"
  */
@@ -25,7 +29,11 @@ export type OperadorCondicao =
     | 'vazio'
     | 'inexistente'
     | 'ativo'
-    | 'inativo';
+    | 'inativo'
+    | 'comeca'
+    | 'termina'
+    | 'contem'
+    | 'contido';
 
 /**
  * Uma condição de uma declaração "Se".
