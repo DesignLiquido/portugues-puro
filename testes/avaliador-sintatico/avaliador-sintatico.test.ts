@@ -1,14 +1,14 @@
-import { Lexador } from "../fontes/lexador/lexador";
-import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
-import { AcessoPossessivo } from "../fontes/construtos/acesso-possessivo";
-import { ReferenciaContexto } from "../fontes/construtos/referencia-contexto";
-import { Binario } from "../fontes/construtos/binario";
-import { Unario } from "../fontes/construtos/unario";
-import { Axioma } from "../fontes/declaracoes/axioma";
-import { OperacaoAritmetica } from "../fontes/declaracoes/operacao-aritmetica";
-import { Itere, Pare, Reitere, Retorne } from "../fontes/declaracoes/controle-fluxo";
-import { Se } from "../fontes/declaracoes/se";
-import { Estrutura } from "../fontes/declaracoes/estrutura";
+import { Lexador } from "../../fontes/lexador/lexador";
+import { AvaliadorSintatico } from "../../fontes/avaliador-sintatico/avaliador-sintatico";
+import { AcessoPossessivo } from "../../fontes/construtos/acesso-possessivo";
+import { ReferenciaContexto } from "../../fontes/construtos/referencia-contexto";
+import { Binario } from "../../fontes/construtos/binario";
+import { Unario } from "../../fontes/construtos/unario";
+import { Axioma } from "../../fontes/declaracoes/axioma";
+import { OperacaoAritmetica } from "../../fontes/declaracoes/operacao-aritmetica";
+import { Itere, Pare, Reitere, Retorne } from "../../fontes/declaracoes/controle-fluxo";
+import { Se } from "../../fontes/declaracoes/se";
+import { Estrutura } from "../../fontes/declaracoes/estrutura";
 
 describe('Avaliador Sintático', () => {
     let lexador: Lexador;
@@ -454,7 +454,7 @@ describe('Avaliador Sintático', () => {
             });
 
             it('Outra contração no lugar de "para" lança erro', () => {
-                const simbolos = lexador.mapear(['Atribua 1 no número.']).simbolos;
+                const simbolos = lexador.mapear(['Atribua 1 pelo número.']).simbolos;
                 expect(() => avaliadorSintatico.analisar(simbolos)).toThrow(/"para", "ao" ou "à"/);
             });
         });

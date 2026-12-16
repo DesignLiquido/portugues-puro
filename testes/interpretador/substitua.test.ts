@@ -1,9 +1,9 @@
-import { Lexador } from "../fontes/lexador/lexador";
-import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
-import { Interpretador } from "../fontes/interpretador/interpretador";
-import { Substitua } from "../fontes/declaracoes/substitua";
-import { Atribua } from "../fontes/declaracoes/atribua";
-import { Chamada } from "../fontes/declaracoes/chamada";
+import { Lexador } from "../../fontes/lexador/lexador";
+import { AvaliadorSintatico } from "../../fontes/avaliador-sintatico/avaliador-sintatico";
+import { Interpretador } from "../../fontes/interpretador/interpretador";
+import { Substitua } from "../../fontes/declaracoes/substitua";
+import { Atribua } from "../../fontes/declaracoes/atribua";
+import { Chamada } from "../../fontes/declaracoes/chamada";
 
 describe('Substitua', () => {
     let lexador: Lexador;

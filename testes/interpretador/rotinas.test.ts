@@ -1,10 +1,10 @@
-import { Lexador } from "../fontes/lexador/lexador";
-import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
-import { Interpretador } from "../fontes/interpretador/interpretador";
-import { ChamadaDecisor } from "../fontes/construtos/chamada-decisor";
-import { Chamada } from "../fontes/declaracoes/chamada";
-import { DefinicaoRotina } from "../fontes/declaracoes/rotina";
-import { Preserve } from "../fontes/declaracoes/preserve";
+import { Lexador } from "../../fontes/lexador/lexador";
+import { AvaliadorSintatico } from "../../fontes/avaliador-sintatico/avaliador-sintatico";
+import { Interpretador } from "../../fontes/interpretador/interpretador";
+import { ChamadaDecisor } from "../../fontes/construtos/chamada-decisor";
+import { Chamada } from "../../fontes/declaracoes/chamada";
+import { DefinicaoRotina } from "../../fontes/declaracoes/rotina";
+import { Preserve } from "../../fontes/declaracoes/preserve";
 
 describe('Rotinas', () => {
     let lexador: Lexador;

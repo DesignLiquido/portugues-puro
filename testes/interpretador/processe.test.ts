@@ -1,7 +1,7 @@
-import { Lexador } from "../fontes/lexador/lexador";
-import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
-import { Interpretador } from "../fontes/interpretador/interpretador";
-import { chaveFuncaoExterna } from "../fontes/interpretador/funcoes-externas";
+import { Lexador } from "../../fontes/lexador/lexador";
+import { AvaliadorSintatico } from "../../fontes/avaliador-sintatico/avaliador-sintatico";
+import { Interpretador } from "../../fontes/interpretador/interpretador";
+import { chaveFuncaoExterna } from "../../fontes/interpretador/funcoes-externas";
 
 describe('Processe', () => {
     let saidas: string[];

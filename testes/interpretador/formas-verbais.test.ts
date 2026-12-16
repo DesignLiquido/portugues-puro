@@ -1,6 +1,6 @@
-import { Lexador } from "../fontes/lexador/lexador";
-import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
-import { Interpretador } from "../fontes/interpretador/interpretador";
+import { Lexador } from "../../fontes/lexador/lexador";
+import { AvaliadorSintatico } from "../../fontes/avaliador-sintatico/avaliador-sintatico";
+import { Interpretador } from "../../fontes/interpretador/interpretador";
 
 describe('Condições que chamam funções com outras formas verbais', () => {
     let saidas: string[];

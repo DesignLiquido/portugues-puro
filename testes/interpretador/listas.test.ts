@@ -1,10 +1,10 @@
-import { Lexador } from "../fontes/lexador/lexador";
-import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
-import { Interpretador } from "../fontes/interpretador/interpretador";
-import { Acrescente, Anteponha, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../fontes/declaracoes/listas";
-import { Chamada } from "../fontes/declaracoes/chamada";
-import { Esvazie } from "../fontes/declaracoes/esvazie";
-import { pluraisDoTipo } from "../fontes/interpretador/registro-tipos";
+import { Lexador } from "../../fontes/lexador/lexador";
+import { AvaliadorSintatico } from "../../fontes/avaliador-sintatico/avaliador-sintatico";
+import { Interpretador } from "../../fontes/interpretador/interpretador";
+import { Acrescente, Anteponha, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../../fontes/declaracoes/listas";
+import { Chamada } from "../../fontes/declaracoes/chamada";
+import { Esvazie } from "../../fontes/declaracoes/esvazie";
+import { pluraisDoTipo } from "../../fontes/interpretador/registro-tipos";
 
 describe('Listas', () => {
     let lexador: Lexador;

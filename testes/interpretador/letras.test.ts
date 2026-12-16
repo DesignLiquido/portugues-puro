@@ -1,8 +1,8 @@
-import { Lexador } from "../fontes/lexador/lexador";
-import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
-import { Interpretador } from "../fontes/interpretador/interpretador";
-import { AltereLetras } from "../fontes/declaracoes/altere-letras";
-import { Chamada } from "../fontes/declaracoes/chamada";
+import { Lexador } from "../../fontes/lexador/lexador";
+import { AvaliadorSintatico } from "../../fontes/avaliador-sintatico/avaliador-sintatico";
+import { Interpretador } from "../../fontes/interpretador/interpretador";
+import { AltereLetras } from "../../fontes/declaracoes/altere-letras";
+import { Chamada } from "../../fontes/declaracoes/chamada";
 
 describe('Maiúsculas e minúsculas', () => {
     let lexador: Lexador;

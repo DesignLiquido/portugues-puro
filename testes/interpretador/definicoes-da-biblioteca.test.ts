@@ -1,7 +1,7 @@
-import { Lexador } from "../fontes/lexador/lexador";
-import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
-import { Interpretador } from "../fontes/interpretador/interpretador";
-import { Axioma } from "../fontes/declaracoes/axioma";
+import { Lexador } from "../../fontes/lexador/lexador";
+import { AvaliadorSintatico } from "../../fontes/avaliador-sintatico/avaliador-sintatico";
+import { Interpretador } from "../../fontes/interpretador/interpretador";
+import { Axioma } from "../../fontes/declaracoes/axioma";
 
 describe('Definições da biblioteca original', () => {
     let saidas: string[];
@@ -87,5 +87,77 @@ describe('Definições da biblioteca original', () => {
             'Escreva os outros twips.',
         ]);
         expect(saidas).toEqual(['2']);
+    });
+
+    it('Negação antes de qualquer palavra do cabeçalho, e formas de "parecer" e "dever"', async () => {
+        await executar([
+            'Função para que se determine se um número parece ser grande:',
+            '  Se o número for maior do que 10, diga sim.',
+            '  Diga não.',
+            'Função para que se determine se um número deveria ser ignorado:',
+            '  Se o número for 0, diga sim.',
+            '  Diga não.',
+            'Função para que se determine se o usuário decidiu-se:',
+            '  Diga não.',
+            'Se 5 não parece ser grande, escreva "pequeno".',
+            'Se 0 deveria ser ignorado, escreva "ignorado".',
+            'Se 1 não deveria ser ignorado, escreva "mantido".',
+            'Se o usuário não decidiu-se, escreva "indeciso".',
+        ]);
+        expect(saidas).toEqual(['pequeno', 'ignorado', 'mantido', 'indeciso']);
+    });
+
+    it('Artigos definidos se equivalem ao casar com o cabeçalho: "Atualize o tela"', async () => {
+        await executar([
+            'Rotina para que se atualize a tela:',
+            '  Escreva "atualizada".',
+            'Atualize o tela.',
+        ]);
+        expect(saidas).toEqual(['atualizada']);
+    });
+
+    it('"Desaloque" é sinônimo de "Destrua", também para rotinas', async () => {
+        await executar([
+            'Uma imagem é uma estrutura com um número denominado largura.',
+            'Rotina para que se destrua uma imagem:',
+            '  Escreva "destruída".',
+            'Crie uma imagem.',
+            'Desaloque a imagem.',
+        ]);
+        expect(saidas).toEqual(['destruída']);
+    });
+
+    it('"denominado" dá nome a um parâmetro de cabeçalho', async () => {
+        await executar([
+            'Um nome é uma string.',
+            'Rotina para que se compile um termo usando um nome denominado nome da estrutura:',
+            '  Escreva o nome da estrutura.',
+            'Compile 1 usando "caixa".',
+        ]);
+        expect(saidas).toEqual(['caixa']);
+    });
+
+    it('"estrutura" continua o nome de um parâmetro: "um campo de estrutura"', async () => {
+        await executar([
+            'Um campo de estrutura é uma estrutura com um número denominado x.',
+            'Rotina para que se mostre um campo de estrutura:',
+            '  Escreva o x deste campo de estrutura.',
+            'Atribua 3 ao x dum campo de estrutura.',
+            'Mostre o campo de estrutura.',
+        ]);
+        expect(saidas).toEqual(['3']);
+    });
+
+    it('"inexistente" como valor, "no" como destino e "à" antes do valor em "Atribua"', async () => {
+        await executar([
+            'Uma caixa é uma estrutura com um número denominado x.',
+            'Atribua 5 ao x duma caixa.',
+            'Atribua inexistente no x desta caixa.',
+            'Se o x desta caixa for inexistente, escreva "inexistente".',
+            'Atribua 7 para um número.',
+            'Atribua ao número ao x desta caixa.',
+            'Escreva o x desta caixa.',
+        ]);
+        expect(saidas).toEqual(['inexistente', '7']);
     });
 });

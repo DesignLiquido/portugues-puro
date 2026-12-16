@@ -1,8 +1,8 @@
-import { Lexador } from "../fontes/lexador/lexador";
-import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
-import { Interpretador } from "../fontes/interpretador/interpretador";
-import { Permute } from "../fontes/declaracoes/permute";
-import { Chamada } from "../fontes/declaracoes/chamada";
+import { Lexador } from "../../fontes/lexador/lexador";
+import { AvaliadorSintatico } from "../../fontes/avaliador-sintatico/avaliador-sintatico";
+import { Interpretador } from "../../fontes/interpretador/interpretador";
+import { Permute } from "../../fontes/declaracoes/permute";
+import { Chamada } from "../../fontes/declaracoes/chamada";
 
 describe('Permute', () => {
     let lexador: Lexador;

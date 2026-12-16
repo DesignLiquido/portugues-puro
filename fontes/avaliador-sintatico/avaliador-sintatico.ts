@@ -49,8 +49,11 @@ import { Preserve } from "../declaracoes/preserve";
  */
 const possessivos = ['desta', 'deste', 'destas', 'destes', 'dessa', 'desse', 'dessas', 'desses'];
 
-/** O ponteiro nulo do original, que vale um valor inexistente: "usando nil", "usando nulo". */
-const literaisNulos = ['nil', 'nulo'];
+/**
+ * O ponteiro nulo do original, que vale um valor inexistente: "usando nil", "usando nulo",
+ * "Atribua inexistente ao tipo atual". Em condições, "for inexistente" continua sendo um teste.
+ */
+const literaisNulos = ['nil', 'nulo', 'inexistente'];
 
 /**
  * Possessivos com artigo indefinido: "o número Y DUM par de números" é o número Y de um par de números
@@ -205,10 +208,27 @@ const formasVerbais: { [forma: string]: string } = Object.fromEntries(Object.ent
     'pode': ['pode', 'podem', 'puder', 'puderem'],
     'possui': ['possui', 'possuem', 'possuir', 'possuírem'],
     'cabe': ['cabe', 'cabem', 'couber', 'couberem'],
+    'parece': ['parece', 'parecem', 'parecer', 'parecerem'],
+    'deveria': ['deveria', 'deveriam'],
 }).flatMap(([canonica, formas]) => formas.map(forma => [forma, canonica])));
 
+/**
+ * Palavras que valem outras ao casar chamadas com cabeçalhos. Os artigos definidos se equivalem,
+ * porque a biblioteca original às vezes erra o gênero: "Atualize o tela" chama "atualize a tela".
+ * "Desaloque" é sinônimo de "destrua", como "aloque" é de "crie".
+ */
+const palavrasEquivalentes: { [palavra: string]: string } = {
+    a: 'o', os: 'o', as: 'o',
+    desaloque: 'destrua',
+};
+
+/**
+ * A forma canônica de uma palavra, para comparar chamadas e cabeçalhos.
+ * @param lexema A palavra, em minúsculas.
+ * @returns A forma verbal canônica ("for" -> "é"), a palavra equivalente ("a" -> "o") ou a própria palavra.
+ */
 function normalizarPalavra(lexema: string): string {
-    return formasVerbais[lexema] ?? lexema;
+    return formasVerbais[lexema] ?? palavrasEquivalentes[lexema] ?? lexema;
 }
 
 /** Palavras de cabeçalho que "nada" nega: "algo" e, na biblioteca original, "something". */
@@ -666,7 +686,8 @@ export class AvaliadorSintatico {
             return this.referencia(`Esperado um artigo após "${para.lexema}", como em "para o número".`);
         }
 
-        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.CONTRAÇÕES) && ['ao', 'à', 'aos', 'às'].includes(this.lexemaAtual())) {
+        // "no", "na": "Atribua inexistente no endereço local desta variável global."
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.CONTRAÇÕES) && ['ao', 'à', 'aos', 'às', 'no', 'na', 'nos', 'nas'].includes(this.lexemaAtual())) {
             return this.restoReferencia(this.avancarEDevolverAnterior());
         }
 
@@ -748,11 +769,18 @@ export class AvaliadorSintatico {
 
     private declaracaoAtribua(): Atribua {
         const simboloInicial = this.avancarEDevolverAnterior();
+        const mensagem = `Esperado um literal ou uma referência ao contexto após "Atribua".`;
 
-        if (!this.simboloAtualIniciaValor()) {
-            throw this.erro(this.simboloAtual(), `Esperado um literal ou uma referência ao contexto após "Atribua".`);
+        let valor: Construto;
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.CONTRAÇÕES) && ['ao', 'à', 'aos', 'às'].includes(this.lexemaAtual())) {
+            // A biblioteca original às vezes contrai também o valor: "Atribua à localização inicial desta linha à localização".
+            valor = this.continuarExpressao(this.restoReferencia(this.avancarEDevolverAnterior()), mensagem, false);
+        } else {
+            if (!this.simboloAtualIniciaValor()) {
+                throw this.erro(this.simboloAtual(), mensagem);
+            }
+            valor = this.expressao(mensagem);
         }
-        const valor = this.expressao(`Esperado um literal ou uma referência ao contexto após "Atribua".`);
 
         // Atribua 123 para um número.
         // Atribua 456 para o número. -> reatribuição do valor da variável local número.
@@ -1307,11 +1335,20 @@ export class AvaliadorSintatico {
             const seguinte = this.simboloSeguinte();
             if (simbolo.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS && seguinte?.tipo === tiposDeSimbolos.IDENTIFICADOR) {
                 this.avancarEDevolverAnterior();
-                const nome = this.juntarNome(this.nomeParametro());
+                const tipo = this.juntarNome(this.nomeParametro());
+                // "um nome denominado nome do campo": o parâmetro "nome do campo", do tipo "nome".
+                let nome = tipo;
+                if (this.simboloAtualEDenominado()) {
+                    const denominado = this.avancarEDevolverAnterior();
+                    if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR)) {
+                        throw this.erro(this.simboloAtual(), `Esperado o nome do parâmetro após "${denominado.lexema}".`);
+                    }
+                    nome = this.juntarNome(this.nomeParametro(false));
+                }
                 if (parametros.some(p => p.nome === nome)) {
                     throw this.erro(simbolo, `O cabeçalho tem dois parâmetros chamados "${nome}". Use, por exemplo, "um ${nome}" e "um segundo ${nome}".`);
                 }
-                const parametro = { nome, tipo: nome };
+                const parametro = { nome, tipo };
                 parametros.push(parametro);
                 unidades.push({ tipo: 'parametro', parametro });
                 continue;
@@ -1338,10 +1375,14 @@ export class AvaliadorSintatico {
      * O nome de um parâmetro de cabeçalho. Termina antes de uma palavra seguida
      * de outro parâmetro: em "um byte de uma string", o parâmetro é "byte",
      * e "de" é uma palavra fixa. Já em "uma caixa de texto", o nome é "caixa de texto".
+     * @param terminarNoTipo Se o nome termina num tipo conhecido do início dele. Não termina no nome
+     * dado por "denominado": em "um nome denominado nome da estrutura", o parâmetro é "nome da estrutura".
      */
-    private nomeParametro(): Simbolo[] {
+    private nomeParametro(terminarNoTipo: boolean = true): Simbolo[] {
         const palavras: Simbolo[] = [];
-        while (this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR)) {
+        // Como em nomeComposto, "estrutura" pode continuar um nome: "um campo de estrutura".
+        while (this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR) ||
+            (palavras.length > 0 && this.verificarTipoSimboloAtual(tiposDeSimbolos.ESTRUTURA))) {
             if (palavras.length > 0 && this.simboloSeguinte()?.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS) break;
             if (this.simboloAtualEConjuncaoSeparadora()) break;
             palavras.push(this.avancarEDevolverAnterior());
@@ -1357,7 +1398,7 @@ export class AvaliadorSintatico {
         // Se o nome termina numa conjunção, ele não leva a outro parâmetro e fica inteiro:
         // em "umas linhas de texto selecionadas e umas segundas linhas de texto", o parâmetro
         // é "linhas de texto selecionadas", e não "linhas de texto".
-        if (this.simboloAtualEConjuncaoSeparadora()) return palavras;
+        if (!terminarNoTipo || this.simboloAtualEConjuncaoSeparadora()) return palavras;
         const tamanho = this.tamanhoDoTipoNoInicio(palavras.map(p => p.lexema.toLowerCase()));
         if (tamanho > 0 && tamanho < palavras.length) {
             this.atual -= palavras.length - tamanho;
@@ -1607,7 +1648,9 @@ export class AvaliadorSintatico {
                     continue;
                 }
 
-                if (permitirNegacao && !negada && this.lexemaAtual() === 'não' && unidade.lexema in formasVerbais) {
+                // A negação vem antes de um verbo, ou de qualquer palavra do cabeçalho: "Se o usuário não decidiu-se".
+                if (permitirNegacao && !negada && this.lexemaAtual() === 'não' &&
+                    (unidade.lexema in formasVerbais || normalizarPalavra(this.lexemaEm(this.atual + 1)) === normalizarPalavra(unidade.lexema))) {
                     this.avancarEDevolverAnterior();
                     negada = true;
                 }
@@ -1672,7 +1715,7 @@ export class AvaliadorSintatico {
         for (const cabecalho of this.cabecalhos) {
             if (cabecalho.rotina.eFuncao !== funcoes) continue;
             const primeira = cabecalho.unidades[0];
-            if (!funcoes && (primeira.tipo !== 'palavra' || primeira.lexema !== this.lexemaEm(inicio))) continue;
+            if (!funcoes && (primeira.tipo !== 'palavra' || normalizarPalavra(primeira.lexema) !== normalizarPalavra(this.lexemaEm(inicio)))) continue;
 
             const resultado = this.casarCabecalho(cabecalho, inicio, permitirNegacao, eFim);
             if (!resultado || (fim !== -1 && resultado.fim !== fim)) continue;
@@ -2330,7 +2373,7 @@ export class AvaliadorSintatico {
         }
 
         const verbo = this.lexemaEm(this.atual);
-        if (this.cabecalhos.some(c => !c.rotina.eFuncao && c.unidades[0].tipo === 'palavra' && c.unidades[0].lexema === verbo)) {
+        if (this.cabecalhos.some(c => !c.rotina.eFuncao && c.unidades[0].tipo === 'palavra' && normalizarPalavra(c.unidades[0].lexema) === normalizarPalavra(verbo))) {
             const inicio = this.atual;
             const chamada = this.tentarChamada();
             if (chamada) {
@@ -2349,7 +2392,7 @@ export class AvaliadorSintatico {
      * O comando é guardado para ser executado se nenhuma rotina aceitar os tipos dos argumentos.
      */
     private alternativaNativa(inicio: number, verbo: string): Declaracao | undefined {
-        if (!['converta', 'crie', 'acrescente', 'anteponha', 'remova', 'insira', 'esvazie', 'limpe', 'destrua', 'obtenha', 'classifique', 'subdivida', 'encontre', 'permute', 'uppercase', 'lowercase', 'capitalize', 'substitua', 'elimine', 'cite', ...verbosComEm, ...verbosComPara, 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
+        if (!['converta', 'crie', 'acrescente', 'anteponha', 'remova', 'insira', 'esvazie', 'limpe', 'destrua', 'desaloque', 'obtenha', 'classifique', 'subdivida', 'encontre', 'permute', 'uppercase', 'lowercase', 'capitalize', 'substitua', 'elimine', 'cite', ...verbosComEm, ...verbosComPara, 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
             return undefined;
         }
 
@@ -2401,7 +2444,7 @@ export class AvaliadorSintatico {
                 if (verbo === 'insira') return this.declaracaoInsira();
                 if (verbo === 'esvazie') return this.declaracaoEsvazie();
                 if (verbo === 'limpe') return this.declaracaoLimpe();
-                if (verbo === 'destrua') return this.declaracaoDestrua();
+                if (verbo === 'destrua' || verbo === 'desaloque') return this.declaracaoDestrua();
                 if (verbo === 'obtenha') return this.declaracaoObtenha();
                 if (verbo === 'classifique') return this.declaracaoClassifique();
                 if (verbo === 'subdivida') return this.declaracaoSubdivida();

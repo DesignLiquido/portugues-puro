@@ -1,11 +1,11 @@
-import { Lexador } from "../fontes/lexador/lexador";
-import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
-import { Interpretador } from "../fontes/interpretador/interpretador";
-import { Apare } from "../fontes/declaracoes/apare";
-import { RemovaAspas } from "../fontes/declaracoes/remova-aspas";
-import { Cite } from "../fontes/declaracoes/cite";
-import { Remova } from "../fontes/declaracoes/listas";
-import { Chamada } from "../fontes/declaracoes/chamada";
+import { Lexador } from "../../fontes/lexador/lexador";
+import { AvaliadorSintatico } from "../../fontes/avaliador-sintatico/avaliador-sintatico";
+import { Interpretador } from "../../fontes/interpretador/interpretador";
+import { Apare } from "../../fontes/declaracoes/apare";
+import { RemovaAspas } from "../../fontes/declaracoes/remova-aspas";
+import { Cite } from "../../fontes/declaracoes/cite";
+import { Remova } from "../../fontes/declaracoes/listas";
+import { Chamada } from "../../fontes/declaracoes/chamada";
 
 describe('Aparar textos', () => {
     let lexador: Lexador;

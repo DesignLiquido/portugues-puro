@@ -1,8 +1,8 @@
-import { Lexador } from "../fontes/lexador/lexador";
-import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
-import { Interpretador } from "../fontes/interpretador/interpretador";
-import { Converta } from "../fontes/declaracoes/converta";
-import { Chamada } from "../fontes/declaracoes/chamada";
+import { Lexador } from "../../fontes/lexador/lexador";
+import { AvaliadorSintatico } from "../../fontes/avaliador-sintatico/avaliador-sintatico";
+import { Interpretador } from "../../fontes/interpretador/interpretador";
+import { Converta } from "../../fontes/declaracoes/converta";
+import { Chamada } from "../../fontes/declaracoes/chamada";
 
 describe('Converta', () => {
     let lexador: Lexador;

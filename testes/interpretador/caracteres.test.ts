@@ -1,7 +1,7 @@
-import { Lexador } from "../fontes/lexador/lexador";
-import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
-import { Interpretador } from "../fontes/interpretador/interpretador";
-import { caracteresNomeados } from "../fontes/interpretador/caracteres-nomeados";
+import { Lexador } from "../../fontes/lexador/lexador";
+import { AvaliadorSintatico } from "../../fontes/avaliador-sintatico/avaliador-sintatico";
+import { Interpretador } from "../../fontes/interpretador/interpretador";
+import { caracteresNomeados } from "../../fontes/interpretador/caracteres-nomeados";
 
 describe('Caracteres com nome', () => {
     let lexador: Lexador;

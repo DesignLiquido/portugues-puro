@@ -1,9 +1,9 @@
-import { Lexador } from "../fontes/lexador/lexador";
-import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
-import { Interpretador } from "../fontes/interpretador/interpretador";
-import { Encontre } from "../fontes/declaracoes/encontre";
-import { Chamada } from "../fontes/declaracoes/chamada";
-import { Se } from "../fontes/declaracoes/se";
+import { Lexador } from "../../fontes/lexador/lexador";
+import { AvaliadorSintatico } from "../../fontes/avaliador-sintatico/avaliador-sintatico";
+import { Interpretador } from "../../fontes/interpretador/interpretador";
+import { Encontre } from "../../fontes/declaracoes/encontre";
+import { Chamada } from "../../fontes/declaracoes/chamada";
+import { Se } from "../../fontes/declaracoes/se";
 
 describe('Posições em textos', () => {
     let lexador: Lexador;

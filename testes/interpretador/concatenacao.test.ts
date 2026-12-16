@@ -1,8 +1,8 @@
-import { Lexador } from "../fontes/lexador/lexador";
-import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
-import { Interpretador } from "../fontes/interpretador/interpretador";
-import { Binario } from "../fontes/construtos/binario";
-import { ReferenciaContexto } from "../fontes/construtos/referencia-contexto";
+import { Lexador } from "../../fontes/lexador/lexador";
+import { AvaliadorSintatico } from "../../fontes/avaliador-sintatico/avaliador-sintatico";
+import { Interpretador } from "../../fontes/interpretador/interpretador";
+import { Binario } from "../../fontes/construtos/binario";
+import { ReferenciaContexto } from "../../fontes/construtos/referencia-contexto";
 
 describe('Concatenação de textos', () => {
     let lexador: Lexador;
