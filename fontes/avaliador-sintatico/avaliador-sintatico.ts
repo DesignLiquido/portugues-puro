@@ -174,18 +174,34 @@ const contracoes: { [contracao: string]: [string, string] } = {
 };
 
 /**
- * Formas verbais equivalentes entre cabeçalhos e chamadas:
- * o cabeçalho diz "uma caixa É larga", e a condição diz "Se a caixa FOR larga".
+ * Formas verbais equivalentes entre cabeçalhos e chamadas, como no compilador original:
+ * o cabeçalho diz "uma cor É transparente", e a condição diz "Se a cor ESTIVER transparente".
+ * Ser e estar, em todas as formas, valem o mesmo; os demais verbos aceitam o futuro do
+ * subjuntivo das condições: "Se EXISTIR algum problema" chama "determine se EXISTE algum problema".
  */
-const formasVerbais: { [forma: string]: string } = {
-    'é': 'é', 'for': 'é',
-    'está': 'está', 'estiver': 'está',
-    'são': 'são', 'forem': 'são',
-    'estão': 'estão', 'estiverem': 'estão',
-};
+const formasVerbais: { [forma: string]: string } = Object.fromEntries(Object.entries({
+    'é': ['é', 'for', 'foi', 'foram', 'forem', 'seja', 'sejam', 'são', 'está', 'estão', 'estiver', 'estiverem', 'estamos'],
+    'tem': ['tem', 'têm', 'tiver', 'tiverem'],
+    'há': ['há', 'houver'],
+    'existe': ['existe', 'existem', 'existir', 'existirem'],
+    'começa': ['começa', 'começam', 'começar', 'começarem'],
+    'termina': ['termina', 'terminam', 'terminar', 'terminarem'],
+    'pode': ['pode', 'podem', 'puder', 'puderem'],
+    'possui': ['possui', 'possuem', 'possuir', 'possuírem'],
+    'cabe': ['cabe', 'cabem', 'couber', 'couberem'],
+}).flatMap(([canonica, formas]) => formas.map(forma => [forma, canonica])));
 
 function normalizarPalavra(lexema: string): string {
     return formasVerbais[lexema] ?? lexema;
+}
+
+/** Palavras de cabeçalho que "nada" nega: "algo" e, na biblioteca original, "something". */
+const palavrasDeAlgo = ['algo', 'something'];
+
+/** A palavra e as formas verbais equivalentes a ela: "é" -> "é", "for", "estiver"... */
+function formasEquivalentes(lexema: string): string[] {
+    const canonica = normalizarPalavra(lexema);
+    return [lexema, ...Object.keys(formasVerbais).filter(forma => formasVerbais[forma] === canonica)];
 }
 
 /** "para o" pode ser escrito "ao", então "para" no cabeçalho aceita a preposição "a" das contrações. */
@@ -1396,7 +1412,8 @@ export class AvaliadorSintatico {
                 if (unidade.tipo === 'parametro') {
                     this.palavrasDeParada = new Set();
                     if (proxima?.tipo === 'palavra') {
-                        this.palavrasDeParada.add(proxima.lexema);
+                        // "um tipo pode ser ..." também encerra o nome em "Se o tipo puder ser ...".
+                        for (const forma of formasEquivalentes(proxima.lexema)) this.palavrasDeParada.add(forma);
                         for (const [contracao, [preposicao]] of Object.entries(contracoes)) {
                             if (preposicoesEquivalentes(proxima.lexema, preposicao)) this.palavrasDeParada.add(contracao);
                         }
@@ -1429,6 +1446,15 @@ export class AvaliadorSintatico {
                 }
 
                 const lexema = this.lexemaAtual();
+                // Como em Plain English, "nada" é "não algo": "Se nada estiver selecionado na caixa de texto"
+                // chama a função "determine se algo está selecionado em uma caixa de texto" e nega a resposta.
+                // A biblioteca original ainda escreve "something" em alguns cabeçalhos.
+                if (palavrasDeAlgo.includes(unidade.lexema) && (palavrasDeAlgo.includes(lexema) || (lexema === 'nada' && permitirNegacao && !negada))) {
+                    if (lexema === 'nada') negada = true;
+                    this.avancarEDevolverAnterior();
+                    continue;
+                }
+
                 if (lexema !== '' && normalizarPalavra(lexema) === normalizarPalavra(unidade.lexema)) {
                     this.avancarEDevolverAnterior();
                     continue;
