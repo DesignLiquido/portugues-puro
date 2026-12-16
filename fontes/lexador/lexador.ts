@@ -151,7 +151,7 @@ export class Lexador {
 
         const hexadecimalCompleto = this.codigo[this.linha].substring(this.inicioSimbolo + 1, this.atual);
 
-        this.adicionarSímbolo(tiposDeSimbolos.HEXADECIMAL, parseFloat(hexadecimalCompleto));
+        this.adicionarSímbolo(tiposDeSimbolos.HEXADECIMAL, parseInt(hexadecimalCompleto, 16));
         this.passarParaProximaLinhaSeNecessario();
     }
 

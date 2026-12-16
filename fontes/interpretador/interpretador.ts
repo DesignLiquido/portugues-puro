@@ -10,6 +10,7 @@ import { Unario } from "../construtos/unario";
 import { Atribua } from "../declaracoes/atribua";
 import { Axioma } from "../declaracoes/axioma";
 import { CandidatoChamada, Chamada } from "../declaracoes/chamada";
+import { Converta } from "../declaracoes/converta";
 import { Itere, Pare, Reitere, Retorne } from "../declaracoes/controle-fluxo";
 import { Declaracao } from "../declaracoes/declaracao";
 import { Diga } from "../declaracoes/diga";
@@ -854,6 +855,94 @@ export class Interpretador implements VisitanteComumInterface {
             case 'boolean': return false;
             default: return undefined;
         }
+    }
+
+    async visitarDeclaracaoConverta(declaracao: Converta): Promise<any> {
+        const valor = await this.avaliar(declaracao.origem);
+        const alvo = declaracao.alvo;
+        this.exigirNaoDestruido(valor, declaracao.origem, 'converta');
+
+        let tipoAlvo: string | undefined;
+        let valorAtual: any;
+        if (alvo instanceof AcessoPossessivo) {
+            const dono = await this.avaliarDonoDoCampo(alvo);
+            const chave = this.chaveCampo(dono, alvo.campo);
+            const campo = this.tipos.campo(dono[TIPO_ESTRUTURA], chave);
+            tipoAlvo = campo ? this.tipos.resolverPorPrefixo(campo.tipo ?? campo.nome)?.nome : undefined;
+            valorAtual = dono[chave];
+        } else {
+            const conceito = this.resolverConceito(alvo);
+            tipoAlvo = conceito.tipo;
+            valorAtual = conceito.valor;
+        }
+
+        // Sem tipo declarado, vale o tipo do valor que o alvo já tem.
+        const raiz = tipoAlvo ? this.tipos.raiz(tipoAlvo)?.nome : undefined;
+        const destino = raiz ?? (typeof valorAtual === 'number' ? 'número' : typeof valorAtual === 'string' ? 'string' : typeof valorAtual === 'boolean' ? 'sinalizador' : undefined);
+
+        const descricaoOrigem = this.descrever(declaracao.origem);
+        const descricaoAlvo = this.descrever(alvo);
+        const semConversao = () => new ErroEmTempoDeExecucao(
+            undefined,
+            `Não há conversão de "${descricaoOrigem}" para "${descricaoAlvo}"` +
+            (tipoAlvo ? ` (do tipo "${tipoAlvo}")` : '') + `. ` +
+            `Conversões entre números, textos e sinalizadores são da linguagem; para as demais, crie uma rotina, ` +
+            `como "Rotina para que se converta um X para um Y:".`,
+            declaracao.linha
+        );
+
+        let convertido: any;
+        switch (destino) {
+            case 'número':
+            case 'byte':
+                if (typeof valor === 'number') convertido = valor;
+                else if (typeof valor === 'string') convertido = this.textoParaNumero(valor, descricaoOrigem, declaracao.linha);
+                else throw semConversao();
+                break;
+            case 'string':
+            case 'texto':
+            case 'caractere':
+                if (typeof valor === 'string' || typeof valor === 'number' || typeof valor === 'boolean') {
+                    convertido = this.exigirTexto(valor, declaracao.origem);
+                } else throw semConversao();
+                break;
+            case 'sinalizador':
+                if (typeof valor === 'boolean') convertido = valor;
+                else if (typeof valor === 'string') convertido = ['s', 'sim', 'y', 'yes'].includes(valor.trim().toLowerCase());
+                else throw semConversao();
+                break;
+            default:
+                throw semConversao();
+        }
+
+        await this.atribuirAoAlvo(alvo, convertido, declaracao.linha);
+        return null;
+    }
+
+    /**
+     * Lê um número escrito em um texto: "42", "-3", "2,5", "2.5" ou "$4D2".
+     * Um texto em branco vale 0, como na biblioteca original.
+     */
+    private textoParaNumero(texto: string, descricao: string, linha: number): number {
+        const limpo = texto.trim();
+        if (limpo === '') return 0;
+
+        if (/^[+-]?\$[0-9a-f]+$/i.test(limpo)) {
+            const negativo = limpo.startsWith('-');
+            const valor = parseInt(limpo.replace(/^[+-]?\$/, ''), 16);
+            return negativo ? -valor : valor;
+        }
+
+        if (/^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(limpo)) {
+            return Number(limpo.replace(',', '.'));
+        }
+
+        throw new ErroEmTempoDeExecucao(
+            undefined,
+            `"${descricao}" vale "${texto}", que não é um número. ` +
+            `Números são escritos com dígitos, sinal e casas decimais, como "-2,5", ou em hexadecimal, como "$4D2".`,
+            linha
+        );
     }
 
     async visitarDeclaracaoCrie(declaracao: Crie): Promise<any> {

@@ -432,7 +432,7 @@ it('Destinos com "ao" e "à"', async () => {
             expect(saidas).toEqual(['11', '13']);
         });
 
-        it.skip('"Atribua $4D2 para um número hexadecimal."', async () => {
+        it('"Atribua $4D2 para um número hexadecimal."', async () => {
             let retornoSaida: string = '';
             const funcaoDeRetorno = (saida: string) => retornoSaida = saida;
             interpretador.funcaoDeRetorno = funcaoDeRetorno;

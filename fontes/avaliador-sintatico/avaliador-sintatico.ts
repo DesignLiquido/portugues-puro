@@ -625,48 +625,14 @@ export class AvaliadorSintatico {
         return campo;
     }
 
+    /** Converta <expressão> para|ao|à|aos|às <alvo>. */
     private declaracaoConverta(): Converta {
-        const simboloConverta = this.avancarEDevolverAnterior();
-
-        let construtoArgumento: Construto;
-        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.TEXTO)) {
-            construtoArgumento = new Literal(this.avancarEDevolverAnterior());
-        } else if (this.verificarTipoSimboloAtualEUmDe([tiposDeSimbolos.ARTIGOS_DEFINIDOS, tiposDeSimbolos.PRONOMES_DEMONSTRATIVOS_2A_PESSOA])) {
-            construtoArgumento = this.referencia(`Esperado ou um literal de texto, ou uma referência ao contexto, após "Converta".`);
-        } else {
-            throw this.erro(this.simboloAtual(), `Esperado ou um literal de texto, ou uma referência ao contexto, após "Converta".`);
-        }
-
-        this.consumir(tiposDeSimbolos.PARA, `Esperado palavra-chave "para" após definição de alvo da conversão, em instrução "Converta".`);
-        this.consumir(tiposDeSimbolos.ARTIGOS_INDEFINIDOS, `Esperado artigo indefinido ("um" ou "uma") após palavra-chave "para" em instrução "Converta".`);
-
-        // TODO: Testar identificador?
-        let tipoConversão;
-        let especialidade;
-        switch (this.lexemaAtual()) {
-            case "número":
-                const simboloTipoConversão = this.avancarEDevolverAnterior();
-                tipoConversão = simboloTipoConversão.lexema;
-                if (this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR)) {
-                    switch (this.lexemaAtual()) {
-                        case "decimal":
-                            this.avancarEDevolverAnterior();
-                            especialidade = "decimal";
-                            break;
-                        default:
-                            throw this.erro(this.simboloAtual(), `Tipo de dados inválido para especialidade de número: ${this.lexemaAtual()}.`);
-                    }
-                }
-        }
-
+        const verbo = this.avancarEDevolverAnterior();
+        const exemplo = `Ex.: "Converta o número para uma string."`;
+        const origem = this.expressao(`Esperado o valor a converter após "${verbo.lexema}". ${exemplo}`);
+        const alvo = this.destinoAposPara(`Esperado "para", "ao" ou "à" e o alvo da conversão após o valor em "${verbo.lexema}". ${exemplo}`);
         this.consumirFimDeDeclaracao();
-
-        return new Converta(
-            simboloConverta.linha,
-            construtoArgumento,
-            tipoConversão,
-            especialidade
-        );
+        return new Converta(verbo.linha, origem, alvo);
     }
 
     private declaracaoEscreva(): Escreva {
@@ -1538,7 +1504,7 @@ export class AvaliadorSintatico {
      * O comando é guardado para ser executado se nenhuma rotina aceitar os tipos dos argumentos.
      */
     private alternativaNativa(inicio: number, verbo: string): Declaracao | undefined {
-        if (!['crie', 'acrescente', 'remova', 'insira', 'esvazie', 'limpe', 'destrua', 'obtenha', 'classifique', 'subdivida', 'permute', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
+        if (!['converta', 'crie', 'acrescente', 'remova', 'insira', 'esvazie', 'limpe', 'destrua', 'obtenha', 'classifique', 'subdivida', 'permute', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
             return undefined;
         }
 
