@@ -250,6 +250,11 @@ export class AvaliadorSintatico {
     private tiposConhecidos: Set<string> = new Set();
     /** Os nomes dos tipos e as suas formas plurais, que podem servir de unidade de medida após um número: "2 quadrados". */
     private formasDeUnidades: Set<string> = new Set();
+    /**
+     * Nomes de variáveis globais com palavras da linguagem ou sinais, coletados antes da análise,
+     * em minúsculas, os mais longos primeiro: "símbolo menor do que", "sinal de / milheiro".
+     */
+    private nomesGlobaisEspeciais: string[][] = [];
     /** Em modo de recuperação, uma falha não interrompe a análise: o avaliador pula até a próxima linha sem indentação. */
     private recuperarErros = false;
     /** Falhas capturadas em modo de recuperação, uma por declaração de alto nível. */
@@ -417,6 +422,11 @@ export class AvaliadorSintatico {
      * @param pararEmConjuncao Em listas de campos, para a leitura no "e" que antecede o próximo campo.
      */
     private nomeComposto(pararEmConjuncao: boolean = false): Simbolo[] {
+        const especial = this.nomeGlobalEspecialAtual();
+        if (especial > 0) {
+            return Array.from({ length: especial }, () => this.avancarEDevolverAnterior());
+        }
+
         const palavras: Simbolo[] = [];
         // "estrutura" é palavra reservada, mas pode continuar um nome: "um campo de estrutura".
         while (this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR) ||
@@ -430,6 +440,19 @@ export class AvaliadorSintatico {
         }
 
         return palavras;
+    }
+
+    /**
+     * Quantos símbolos a partir do atual formam o nome de uma variável global com palavras
+     * da linguagem ou sinais, como "símbolo menor do que", em que "do que" seria uma comparação.
+     * @returns A quantidade de símbolos do nome, ou 0 se nenhum nome especial começar aqui.
+     */
+    private nomeGlobalEspecialAtual(): number {
+        if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR)) return 0;
+        for (const nome of this.nomesGlobaisEspeciais) {
+            if (nome.every((lexema, i) => this.lexemaEm(this.atual + i) === lexema)) return nome.length;
+        }
+        return 0;
     }
 
     private nomeCompostoObrigatorio(mensagemDeErro: string, pararEmConjuncao: boolean = false): Simbolo[] {
@@ -647,6 +670,12 @@ export class AvaliadorSintatico {
             return this.restoReferencia(this.avancarEDevolverAnterior());
         }
 
+        // "a" antes de um artigo indefinido é a preposição: "Atribua 2 a uns outros twips."
+        if (this.lexemaAtual() === 'a' && this.simboloSeguinte()?.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS) {
+            const preposicao = this.avancarEDevolverAnterior();
+            return this.referencia(`Esperado um artigo após "${preposicao.lexema}", como em "a um número".`);
+        }
+
         throw this.erro(this.simboloAtual(), mensagemDeErro);
     }
 
@@ -783,9 +812,17 @@ export class AvaliadorSintatico {
             throw this.erro(this.simboloAtual(), `Esperado "com" e uma lista de campos após "estrutura".`);
         }
 
-        this.consumir(tiposDeSimbolos.PONTO, `Esperado um símbolo do grupo 'PONTO' após "${nomeBase}".`);
+        // "Um endereço de byte é um ponteiro [que aponta] para um byte."
+        let apontaPara: string | undefined;
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.PARA) && this.simboloSeguinte()?.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS) {
+            const para = this.avancarEDevolverAnterior();
+            this.avancarEDevolverAnterior();
+            apontaPara = this.juntarNome(this.nomeCompostoObrigatorio(`Esperado o tipo apontado após "${para.lexema}", como em "um ponteiro para um byte".`));
+        }
 
-        return new Axioma(simboloInicial.linha, this.juntarNome(nome), nomeBase, simboloInicial.lexema.toLowerCase().startsWith('uma'));
+        this.consumir(tiposDeSimbolos.PONTO, `Esperado um símbolo do grupo 'PONTO' após "${apontaPara ?? nomeBase}".`);
+
+        return new Axioma(simboloInicial.linha, this.juntarNome(nome), nomeBase, simboloInicial.lexema.toLowerCase().startsWith('uma'), undefined, apontaPara);
     }
 
     /**
@@ -1371,6 +1408,7 @@ export class AvaliadorSintatico {
      * para delimitar os nomes de parâmetros nos cabeçalhos.
      */
     private coletarTipos(): void {
+        this.coletarNomesGlobaisEspeciais();
         this.tiposConhecidos = new Set(tiposPrimitivos);
         for (let indice = 0; indice < this.simbolos.length; indice++) {
             const simbolo = this.simbolos[indice];
@@ -1405,6 +1443,37 @@ export class AvaliadorSintatico {
     }
 
     /**
+     * Coleta os nomes de variáveis globais que têm palavras da linguagem ou sinais:
+     * "O símbolo menor do que é um byte igual a 60.", "O sinal de /milheiro é um byte igual a 137.".
+     * O nome vai do artigo, no início da linha, até "é", "são", "está" ou "estão" na mesma linha.
+     */
+    private coletarNomesGlobaisEspeciais(): void {
+        const especiais = new Map<string, string[]>();
+        const separadores = [tiposDeSimbolos.PONTO, tiposDeSimbolos.VÍRGULA, tiposDeSimbolos.PONTO_E_VÍRGULA,
+            tiposDeSimbolos.DOIS_PONTOS, tiposDeSimbolos.TEXTO, tiposDeSimbolos.NÚMERO];
+        for (let indice = 0; indice < this.simbolos.length; indice++) {
+            const artigo = this.simbolos[indice];
+            if (artigo.coluna !== 0 || artigo.tipo !== tiposDeSimbolos.ARTIGOS_DEFINIDOS) continue;
+            if (this.simbolos[indice + 1]?.tipo !== tiposDeSimbolos.IDENTIFICADOR) continue;
+
+            let atual = indice + 1;
+            let especial = false;
+            while (atual < this.simbolos.length && this.simbolos[atual].linha === artigo.linha && atual - indice <= 10) {
+                const simbolo = this.simbolos[atual];
+                if (simbolo.tipo === tiposDeSimbolos.VERBOS && ['é', 'são', 'está', 'estão'].includes(this.lexemaEm(atual))) break;
+                if (separadores.includes(simbolo.tipo)) break;
+                if (simbolo.tipo !== tiposDeSimbolos.IDENTIFICADOR) especial = true;
+                atual++;
+            }
+
+            if (!especial || this.simbolos[atual]?.tipo !== tiposDeSimbolos.VERBOS || this.simbolos[atual].linha !== artigo.linha) continue;
+            const nome = this.simbolos.slice(indice + 1, atual).map(s => s.lexema.toLowerCase());
+            especiais.set(nome.join(' '), nome);
+        }
+        this.nomesGlobaisEspeciais = [...especiais.values()].sort((a, b) => b.length - a.length);
+    }
+
+    /**
      * Primeira passagem: coleta os cabeçalhos de todas as rotinas, para que
      * chamadas possam aparecer antes das definições.
      */
@@ -1425,7 +1494,10 @@ export class AvaliadorSintatico {
                 while (true) {
                     const { cabecalho, terminador } = this.cabecalho(rotina);
                     rotina.cabecalhos.push(cabecalho);
-                    if (terminador === tiposDeSimbolos.DOIS_PONTOS) break;
+                    // Como no original, um cabeçalho seguido de outro é uma alternativa, mesmo terminado em ":":
+                    // "Rotina para que se inverta uma cor:" / "Rotina para que se reverta uma cor:" / corpo.
+                    if (terminador === tiposDeSimbolos.DOIS_PONTOS &&
+                        !(this.tamanhoInicioCabecalho(this.atual) && this.cabecalhoEFuncao(this.atual) === rotina.eFuncao)) break;
                     if (!this.tamanhoInicioCabecalho(this.atual)) {
                         throw this.erro(this.simboloAtual(), `Esperado outro cabeçalho ("Rotina para que se ...") após ";".`);
                     }

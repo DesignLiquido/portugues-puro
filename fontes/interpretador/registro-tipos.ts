@@ -16,6 +16,8 @@ export interface DefinicaoTipo {
     feminino?: boolean;
     /** Em unidades de medida, quantas unidades do tipo base valem uma deste tipo: "Um pé são 12 polegadas." */
     escala?: number;
+    /** Em ponteiros, o tipo apontado: "Um endereço de byte é um ponteiro para um byte." */
+    apontaPara?: string;
 }
 
 /**

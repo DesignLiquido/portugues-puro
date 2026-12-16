@@ -151,7 +151,13 @@ export class Interpretador implements VisitanteComumInterface {
             return;
         }
 
-        this.tipos.definir({ nome: declaracao.nome, base: declaracao.nomeBase, feminino: declaracao.feminino, escala: declaracao.escala });
+        this.tipos.definir({
+            nome: declaracao.nome,
+            base: declaracao.nomeBase,
+            feminino: declaracao.feminino,
+            escala: declaracao.escala,
+            apontaPara: declaracao.apontaPara,
+        });
     }
 
     /**
