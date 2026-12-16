@@ -170,6 +170,15 @@ export class Lexador {
 
         const numeroCompleto = this.codigo[this.linha].substring(this.inicioSimbolo, this.atual);
 
+        // Numeral misto, como no original: "3+1/2 quadrados" é três e meio.
+        const misto = /^\+(\d+)\/(\d+)/.exec(this.codigo[this.linha].substring(this.atual));
+        if (misto && !numeroCompleto.includes('.') && Number(misto[2]) !== 0) {
+            this.atual += misto[0].length;
+            this.adicionarSímbolo(tiposDeSimbolos.NÚMERO, parseFloat(numeroCompleto) + Number(misto[1]) / Number(misto[2]));
+            this.passarParaProximaLinhaSeNecessario();
+            return;
+        }
+
         this.adicionarSímbolo(tiposDeSimbolos.NÚMERO, parseFloat(numeroCompleto));
         this.passarParaProximaLinhaSeNecessario();
     }

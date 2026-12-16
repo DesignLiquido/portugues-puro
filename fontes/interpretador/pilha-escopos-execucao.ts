@@ -4,6 +4,29 @@ import { ErroEmTempoDeExecucao } from "./erros/erro-em-tempo-de-execucao";
 import { EscopoExecucao } from "./escopo-execucao";
 import { VariavelInterface } from "../interfaces/variavel-interface";
 
+/**
+ * A classe PilhaEscoposExecucao representa uma pilha de escopos de execução, onde cada escopo contém variáveis e conceitos definidos durante a execução do programa.
+ * Ela fornece métodos para empilhar e desempilhar escopos, definir e obter variáveis, bem como obter conceitos em contexto.
+ * A pilha é usada para gerenciar o contexto de execução do programa, permitindo que variáveis e conceitos sejam acessados de acordo com o escopo atual.
+ * 
+ * @property {EscopoExecucao[]} pilha - A pilha de escopos de execução.
+ * 
+ * @method empilhar(item: EscopoExecucao): void - Adiciona um novo escopo à pilha.
+ * @method eVazio(): boolean - Verifica se a pilha está vazia.
+ * @method elementos(): number - Retorna o número de elementos na pilha.
+ * @method naPosicao(posicao: number): EscopoExecucao - Retorna o escopo na posição especificada.
+ * @method topoDaPilha(): EscopoExecucao - Retorna o escopo no topo da pilha.
+ * @method removerUltimo(): EscopoExecucao - Remove e retorna o último escopo da pilha.
+ * @method definirVariavel(nomeVariavel: string, valor: any, subtipo?: string): void - Define uma variável no escopo atual.
+ * @method atribuirVariavelEm(distancia: number, simbolo: any, valor: any): void - Atribui um valor a uma variável em um escopo ancestral.
+ * @method atribuirVariavel(simbolo: Simbolo, valor: any): void - Atribui um valor a uma variável no escopo atual ou em escopos ancestrais.
+ * @method obterEscopoPorTipo(tipo: string): EscopoExecucao | undefined - Obtém o primeiro escopo do tipo especificado na pilha.
+ * @method obterVariavelEm(distancia: number, nome: string): VariavelInterface - Obtém uma variável em um escopo ancestral.
+ * @method obterValorVariavel(simbolo: Simbolo): VariavelInterface - Obtém o valor de uma variável no escopo atual ou em escopos ancestrais.
+ * @method obterVariavelPorNome(nome: string): VariavelInterface - Obtém uma variável pelo nome no escopo atual ou em escopos ancestrais.
+ * @method obterTodasVariaveis(todasVariaveis: VariavelInterface[]): any[] - Obtém todas as variáveis definidas nos escopos da pilha.
+ * @method obterConceitoEmContexto(nome: string): Conceito | undefined - Obtém um conceito pelo nome no contexto atual ou em escopos ancestrais.
+ */
 export class PilhaEscoposExecucao {
     pilha: EscopoExecucao[];
 

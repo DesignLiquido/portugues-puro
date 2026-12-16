@@ -7,6 +7,7 @@ import { Construto } from "../construtos/construto";
 import { Literal } from "../construtos/literal";
 import { ReferenciaContexto } from "../construtos/referencia-contexto";
 import { Unario } from "../construtos/unario";
+import { QuantidadeComUnidade } from "../construtos/quantidade-com-unidade";
 import { Atribua } from "../declaracoes/atribua";
 import { Axioma } from "../declaracoes/axioma";
 import { CandidatoChamada, Chamada } from "../declaracoes/chamada";
@@ -148,7 +149,7 @@ export class Interpretador implements VisitanteComumInterface {
             return;
         }
 
-        this.tipos.definir({ nome: declaracao.nome, base: declaracao.nomeBase, feminino: declaracao.feminino });
+        this.tipos.definir({ nome: declaracao.nome, base: declaracao.nomeBase, feminino: declaracao.feminino, escala: declaracao.escala });
     }
 
     /**
@@ -540,6 +541,19 @@ export class Interpretador implements VisitanteComumInterface {
         const esquerda = this.exigirNumero(await this.avaliar(expressao.esquerda), expressao.esquerda, expressao.operador);
         const direita = this.exigirNumero(await this.avaliar(expressao.direita), expressao.direita, expressao.operador);
         return this.calcular(expressao.operador, esquerda, direita, expressao.linha);
+    }
+
+    async visitarExpressaoQuantidadeComUnidade(expressao: QuantidadeComUnidade): Promise<any> {
+        const valor = this.exigirNumero(await this.avaliar(expressao.valor), expressao.valor, expressao.unidade);
+        const escala = this.tipos.escalaDe(expressao.unidade);
+        if (escala === undefined) {
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `"${expressao.unidade}" não é uma unidade de medida: o seu tipo não é um número.`,
+                expressao.linha
+            );
+        }
+        return valor * escala;
     }
 
     async visitarExpressaoUnario(expressao: Unario): Promise<any> {

@@ -3,6 +3,7 @@ import { Binario, OperadorAritmetico } from "../construtos/binario";
 import { ChamadaDecisor } from "../construtos/chamada-decisor";
 import { Condicao, OperadorCondicao } from "../construtos/condicao";
 import { Construto } from "../construtos/construto";
+import { QuantidadeComUnidade } from "../construtos/quantidade-com-unidade";
 import { Literal } from "../construtos/literal";
 import { ReferenciaContexto } from "../construtos/referencia-contexto";
 import { Unario } from "../construtos/unario";
@@ -214,6 +215,8 @@ export class AvaliadorSintatico {
     private palavrasDeParada: Set<string> = new Set();
     /** Nomes de tipos primitivos e definidos pelo programa, coletados antes da análise. */
     private tiposConhecidos: Set<string> = new Set();
+    /** Os nomes dos tipos e as suas formas plurais, que podem servir de unidade de medida após um número: "2 quadrados". */
+    private formasDeUnidades: Set<string> = new Set();
     /** Em modo de recuperação, uma falha não interrompe a análise: o avaliador pula até a próxima linha sem indentação. */
     private recuperarErros = false;
     /** Falhas capturadas em modo de recuperação, uma por declaração de alto nível. */
@@ -477,7 +480,14 @@ export class AvaliadorSintatico {
         }
 
         if (this.verificarTipoSimboloAtualEUmDe([tiposDeSimbolos.NÚMERO, tiposDeSimbolos.TEXTO, tiposDeSimbolos.HEXADECIMAL])) {
-            return new Literal(this.avancarEDevolverAnterior());
+            const simbolo = this.avancarEDevolverAnterior();
+            const literal = new Literal(simbolo);
+            if (simbolo.tipo !== tiposDeSimbolos.NÚMERO) return literal;
+            const palavras = this.tamanhoDaUnidadeAtual();
+            if (palavras === 0) return literal;
+            const unidade = this.simbolos.slice(this.atual, this.atual + palavras).map(simbolo => simbolo.lexema.toLowerCase()).join(' ');
+            this.atual += palavras;
+            return new QuantidadeComUnidade(literal.linha, literal, unidade);
         }
 
         if (this.verificarTipoSimboloAtual(tiposDeSimbolos.LÓGICOS)) {
@@ -632,6 +642,11 @@ export class AvaliadorSintatico {
         const nome = this.nomeCompostoObrigatorio(`Esperado um identificador após "${simboloInicial.lexema}".`);
         this.consumir(tiposDeSimbolos.VERBOS, `Esperado um símbolo do grupo 'VERBOS' após ${this.juntarNome(nome)}`);
 
+        // Unidade de medida: "Um quadrado são 1440 unidades numéricas.", "Um cm são 254/100 polegadas."
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.NÚMERO)) {
+            return this.definicaoUnidadeDeMedida(simboloInicial, this.juntarNome(nome));
+        }
+
         if (!this.verificarSeSimboloAtualEIgualA(tiposDeSimbolos.ARTIGOS_INDEFINIDOS)) {
             throw this.erro(this.simboloAtual(), `Esperado um símbolo do grupo 'ARTIGOS_INDEFINIDOS' após 'VERBO'.`);
         }
@@ -660,6 +675,32 @@ export class AvaliadorSintatico {
         this.consumir(tiposDeSimbolos.PONTO, `Esperado um símbolo do grupo 'PONTO' após "${nomeBase}".`);
 
         return new Axioma(simboloInicial.linha, this.juntarNome(nome), nomeBase, simboloInicial.lexema.toLowerCase().startsWith('uma'));
+    }
+
+    /**
+     * O restante de "Um <nome> é|são <escala> <tipo base>.", a partir da escala:
+     * um número, uma fração ("254/100") ou um numeral misto ("3+1/2").
+     */
+    private definicaoUnidadeDeMedida(simboloInicial: Simbolo, nome: string): Axioma {
+        const numero = this.avancarEDevolverAnterior();
+        let escala = Number(numero.literal);
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.BARRA)) {
+            this.avancarEDevolverAnterior();
+            const denominador = this.consumir(tiposDeSimbolos.NÚMERO, `Esperado o denominador após "/" na escala de "${nome}".`);
+            if (Number(denominador.literal) === 0) {
+                throw this.erro(denominador, `O denominador da escala de "${nome}" não pode ser 0.`);
+            }
+            escala /= Number(denominador.literal);
+        }
+        if (escala === 0) {
+            throw this.erro(numero, `A escala da unidade de medida "${nome}" não pode ser 0.`);
+        }
+
+        const nomeBase = this.juntarNome(this.nomeCompostoObrigatorio(
+            `Esperado a unidade de base após a escala de "${nome}", como em "Um pé são 12 polegadas."`
+        ));
+        this.consumir(tiposDeSimbolos.PONTO, `Esperado ponto final após a unidade de base de "${nome}".`);
+        return new Axioma(simboloInicial.linha, nome, nomeBase, simboloInicial.lexema.toLowerCase().startsWith('uma'), escala);
     }
 
     /**
@@ -1151,6 +1192,24 @@ export class AvaliadorSintatico {
     }
 
     /**
+     * Quantas palavras a partir do símbolo atual formam uma unidade de medida, isto é,
+     * o nome de um tipo no singular ou no plural: "2 quadrados", "1 unidade numérica".
+     * Como no original, qualquer tipo serve; o interpretador verifica se ele é numérico.
+     * Devolve 0 se não houver unidade.
+     */
+    private tamanhoDaUnidadeAtual(): number {
+        if (this.operadorAritmeticoAtual()) return 0;
+        const palavras: string[] = [];
+        for (let indice = this.atual; this.simbolos[indice]?.tipo === tiposDeSimbolos.IDENTIFICADOR; indice++) {
+            palavras.push(this.lexemaEm(indice));
+        }
+        for (let tamanho = palavras.length; tamanho > 0; tamanho--) {
+            if (this.formasDeUnidades.has(palavras.slice(0, tamanho).join(' '))) return tamanho;
+        }
+        return 0;
+    }
+
+    /**
      * Quantas palavras do início do nome formam um tipo conhecido, contando
      * distintivos como "segundo" e "outro" antes dele. Devolve 0 se nenhuma formar.
      */
@@ -1193,6 +1252,15 @@ export class AvaliadorSintatico {
                     for (const plural of pluraisDoTipo(nome)) this.tiposConhecidos.add(plural);
                 }
             }
+        }
+
+        // Tipos de texto, sinalizador e estrutura não medem nada: só os numéricos e os do programa servem de unidade.
+        this.formasDeUnidades = new Set();
+        for (const nome of [...this.tiposConhecidos].filter(nome => !tiposPrimitivos.includes(nome) || ['número', 'byte'].includes(nome))) {
+            this.formasDeUnidades.add(nome);
+            // "pixels" e "kilobytes" seguem o plural do inglês, além das formas em português.
+            this.formasDeUnidades.add(nome + 's');
+            for (const plural of pluraisDoTipo(nome)) this.formasDeUnidades.add(plural);
         }
     }
 

@@ -14,6 +14,8 @@ export interface DefinicaoTipo {
     itemDe?: string;
     /** Se o tipo é feminino, pelo artigo com que o programa o definiu: "Uma caixa é ...". */
     feminino?: boolean;
+    /** Em unidades de medida, quantas unidades do tipo base valem uma deste tipo: "Um pé são 12 polegadas." */
+    escala?: number;
 }
 
 /**
@@ -235,6 +237,37 @@ export class RegistroTipos {
             }
         }
 
+        return undefined;
+    }
+
+    /**
+     * Encontra um tipo pelo nome no singular ou em uma das suas formas plurais,
+     * inclusive as compostas: "unidades numéricas" é "unidade numérica".
+     */
+    resolverForma(nome: string): DefinicaoTipo | undefined {
+        const minusculo = nome.toLowerCase();
+        const direto = this.obter(minusculo);
+        if (direto) return direto;
+        for (const definicao of this.tipos.values()) {
+            if (pluraisDoTipo(definicao.nome).includes(minusculo)) return definicao;
+        }
+        return minusculo.endsWith('s') ? this.obter(minusculo.slice(0, -1)) : undefined;
+    }
+
+    /**
+     * Quantas unidades de base vale uma unidade de medida, multiplicando as escalas ao longo
+     * dos tipos base: com "Um pé são 12 polegadas." e "Uma polegada são 1440 twips.", um pé vale 17280.
+     * Devolve `undefined` se o tipo não existe ou não é numérico.
+     */
+    escalaDe(nome: string): number | undefined {
+        let fator = 1;
+        let definicao = this.resolverForma(nome);
+        for (let i = 0; definicao && i < PROFUNDIDADE_MAXIMA; i++) {
+            if (definicao.escala !== undefined) fator *= definicao.escala;
+            if (definicao.valorPadrao) return typeof definicao.valorPadrao() === 'number' ? fator : undefined;
+            if (definicao.campos || !definicao.base) return undefined;
+            definicao = this.resolverForma(definicao.base);
+        }
         return undefined;
     }
 
