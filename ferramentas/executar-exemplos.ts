@@ -17,6 +17,8 @@
  * Com `--executar`, os programas sem falhas de leitura são executados a partir da rotina
  * "execute o programa", por no máximo alguns segundos, e o primeiro erro de execução é mostrado.
  * A saída dos programas é descartada.
+ *
+ * Com `--filtro <texto>`, lista também todas as falhas cuja mensagem contém o texto.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -192,9 +194,12 @@ function descreverFalha(falha: Falha): string {
 
 async function principal(argumentos: string[]) {
     const executar = argumentos.includes('--executar');
-    const raizes = argumentos.filter(argumento => argumento !== '--executar');
-    if (raizes.length === 0) {
-        console.error('Uso: yarn executar-exemplos <pasta> [<pasta> ...] [--executar]');
+    const posicaoFiltro = argumentos.indexOf('--filtro');
+    const filtro = posicaoFiltro >= 0 ? argumentos[posicaoFiltro + 1] : undefined;
+    const raizes = argumentos.filter((argumento, indice) =>
+        argumento !== '--executar' && indice !== posicaoFiltro && (posicaoFiltro < 0 || indice !== posicaoFiltro + 1));
+    if (raizes.length === 0 || (posicaoFiltro >= 0 && !filtro)) {
+        console.error('Uso: yarn executar-exemplos <pasta> [<pasta> ...] [--executar] [--filtro <texto>]');
         process.exit(1);
     }
 
@@ -221,6 +226,7 @@ async function principal(argumentos: string[]) {
             }
 
             for (const falha of relatorio.falhas) {
+                if (filtro && falha.mensagem.includes(filtro)) console.log(`  - ${descreverFalha(falha)}`);
                 const chave = agruparMensagem(falha.mensagem);
                 const grupo = grupos.get(chave);
                 if (grupo) grupo.quantidade++;

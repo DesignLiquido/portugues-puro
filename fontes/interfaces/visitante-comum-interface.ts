@@ -18,6 +18,8 @@ import { Substitua } from "../declaracoes/substitua";
 import { Apare } from "../declaracoes/apare";
 import { RemovaAspas } from "../declaracoes/remova-aspas";
 import { Cite } from "../declaracoes/cite";
+import { Processe } from "../declaracoes/processe";
+import { Decodifique } from "../declaracoes/decodifique";
 import { Global } from "../declaracoes/global";
 import { Escreva } from "../declaracoes/escreva";
 import { Esvazie } from "../declaracoes/esvazie";
@@ -51,6 +53,8 @@ export interface VisitanteComumInterface {
     visitarDeclaracaoApare(declaracao: Apare): Promise<any>;
     visitarDeclaracaoRemovaAspas(declaracao: RemovaAspas): Promise<any>;
     visitarDeclaracaoCite(declaracao: Cite): Promise<any>;
+    visitarDeclaracaoProcesse(declaracao: Processe): Promise<any>;
+    visitarDeclaracaoDecodifique(declaracao: Decodifique): Promise<any>;
     visitarDeclaracaoGlobal(declaracao: Global): Promise<any>;
     visitarDeclaracaoEscreva(declaracao: Escreva): Promise<any>;
     visitarDeclaracaoEsvazie(declaracao: Esvazie): Promise<any>;

@@ -198,9 +198,23 @@ export class Lexador {
         this.adicionarSímbolo(tiposDeSimbolos.TEXTO, valor);
     }
 
+    /**
+     * Lê uma palavra. Hífens e barras entre letras fazem parte dela, como no original:
+     * "código-fonte", "palavra-passe", "entrada/saída", "twips/pixel".
+     * Com espaços ou números ao redor, continuam sendo sinais: "- 1", "o número / 2", "1/2".
+     */
     private identificarPalavraChave(): void {
-        while (this.éAlfabetoOuDigito(this.codigo[this.linha][this.atual])) {
-            this.avançarNaLinha();
+        while (true) {
+            const caractere = this.codigo[this.linha][this.atual];
+            if (this.éAlfabetoOuDigito(caractere)) {
+                this.avançarNaLinha();
+                continue;
+            }
+            if ((caractere === '-' || caractere === '/') && this.éAlfabeto(this.codigo[this.linha][this.atual + 1])) {
+                this.avançarNaLinha();
+                continue;
+            }
+            break;
         }
 
         const codigo: string = this.codigo[this.linha].substring(this.inicioSimbolo, this.atual).toUpperCase();

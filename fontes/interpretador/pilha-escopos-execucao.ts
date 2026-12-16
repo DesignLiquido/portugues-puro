@@ -1,8 +1,8 @@
 import { Simbolo } from "../simbolo";
 import { Conceito } from "./conceito";
-import { ErroEmTempoDeExecucao } from "./erro-em-tempo-de-execucao";
+import { ErroEmTempoDeExecucao } from "./erros/erro-em-tempo-de-execucao";
 import { EscopoExecucao } from "./escopo-execucao";
-import { VariavelInterface } from "./variavel-interface";
+import { VariavelInterface } from "../interfaces/variavel-interface";
 
 export class PilhaEscoposExecucao {
     pilha: EscopoExecucao[];

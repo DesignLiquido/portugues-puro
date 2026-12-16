@@ -2,7 +2,7 @@
     "compilerOptions": {
         "outDir": "dist",
         "module": "CommonJS",
-        "target": "es2017",
+        "target": "es2019",
         "rootDir": ".",
         "allowJs": true,
         "sourceMap": true,

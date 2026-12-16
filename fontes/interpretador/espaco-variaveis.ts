@@ -1,4 +1,4 @@
-import { VariavelInterface } from "./variavel-interface";
+import { VariavelInterface } from "../interfaces/variavel-interface";
 
 /**
  * Um espaço de variáveis é ligado a um `EscopoExecucao`.

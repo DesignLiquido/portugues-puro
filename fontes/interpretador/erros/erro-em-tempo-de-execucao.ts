@@ -1,4 +1,4 @@
-import { Simbolo } from "../simbolo";
+import { Simbolo } from "../../simbolo";
 
 export class ErroEmTempoDeExecucao extends Error {
     simbolo: Simbolo;

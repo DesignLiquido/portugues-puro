@@ -22,6 +22,9 @@ import { Substitua } from "../declaracoes/substitua";
 import { Apare } from "../declaracoes/apare";
 import { RemovaAspas } from "../declaracoes/remova-aspas";
 import { Cite } from "../declaracoes/cite";
+import { Processe } from "../declaracoes/processe";
+import { Decodifique } from "../declaracoes/decodifique";
+import { chaveFuncaoExterna, FuncaoExterna, funcoesExternasPadrao } from "./funcoes-externas";
 import { Global } from "../declaracoes/global";
 import { caracteresNomeados } from "./caracteres-nomeados";
 import { Limpe } from "../declaracoes/limpe";
@@ -34,8 +37,8 @@ import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
 import { DefinicaoRotina } from "../declaracoes/rotina";
 import { Se } from "../declaracoes/se";
 import { VisitanteComumInterface } from "../interfaces/visitante-comum-interface";
-import { ErroEmTempoDeExecucao } from "./erro-em-tempo-de-execucao";
-import { ErroInterpretador } from "./erro-interpretador";
+import { ErroEmTempoDeExecucao } from "./erros/erro-em-tempo-de-execucao";
+import { ErroInterpretador } from "./erros/erro-interpretador";
 import { EscopoExecucao } from "./escopo-execucao";
 import { EspacoVariaveis } from "./espaco-variaveis";
 import { PilhaEscoposExecucao } from "./pilha-escopos-execucao";
@@ -78,6 +81,11 @@ export class Interpretador implements VisitanteComumInterface {
      */
     limiteChamadasAninhadas: number = 1_000;
     private chamadasAninhadas: number = 0;
+    /**
+     * As funções de bibliotecas do sistema que "Processe" pode chamar, pela chave de
+     * `chaveFuncaoExterna`: "kernel32.dll/MulDiv". Quem usa o interpretador pode acrescentar outras.
+     */
+    funcoesExternas: Map<string, FuncaoExterna> = funcoesExternasPadrao();
 
     constructor(funcaoDeRetorno: Function = null) {
         this.erros = [];
@@ -156,6 +164,9 @@ export class Interpretador implements VisitanteComumInterface {
      *
      * Campos com os nomes dos campos do tipo base os redeclaram, então "Uma caixa arredondada é uma
      * caixa com ...", que repete os campos da caixa e acrescenta o raio, também funciona.
+     * @param nomeBase O tipo base da estrutura, que pode ser outro tipo derivado.
+     * @param proprios Os campos declarados na estrutura.
+     * @returns Os campos da estrutura, com os do tipo base na ordem deles, seguidos dos novos.
      */
     private camposComHeranca(nomeBase: string, proprios: CampoEstrutura[]): CampoEstrutura[] {
         if (['estrutura', 'lista'].includes(nomeBase)) return proprios;
@@ -175,6 +186,12 @@ export class Interpretador implements VisitanteComumInterface {
         return this.camposComHerancaDeDados(camposBase, proprios);
     }
 
+    /**
+     * Retorna os campos de uma estrutura com herança de dados.
+     * @param camposBase Os campos do tipo base.
+     * @param proprios Os campos declarados na estrutura.
+     * @returns Os campos da estrutura, com os do tipo base na ordem deles, seguidos dos novos.
+     */
     private camposComHerancaDeDados(camposBase: CampoEstrutura[], proprios: CampoEstrutura[]): CampoEstrutura[] {
 
         const formato = (campo: CampoEstrutura) => {
@@ -197,6 +214,7 @@ export class Interpretador implements VisitanteComumInterface {
      * Cópia profunda de valores, para que atribuir uma estrutura a outra
      * não faça as duas compartilharem os mesmos campos.
      * Itens e listas encadeadas não são copiados: são acessados por referência.
+     * 
      */
     private clonarValor(valor: any): any {
         if (Array.isArray(valor)) return valor.map(item => this.clonarValor(item));
@@ -919,6 +937,42 @@ export class Interpretador implements VisitanteComumInterface {
         if (typeof valor === 'string') return `O texto "${valor}"`;
         if (typeof valor === 'boolean') return `"${valor ? 'sim' : 'não'}"`;
         return `O valor ${valor}`;
+    }
+
+    async visitarDeclaracaoProcesse(declaracao: Processe): Promise<any> {
+        if (declaracao.ponteiro) {
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `"Processe" com um ponteiro chama código nativo, que não pode ser executado aqui.`,
+                declaracao.linha
+            );
+        }
+
+        const funcao = this.funcoesExternas.get(chaveFuncaoExterna(declaracao.biblioteca, declaracao.funcao));
+        if (!funcao) {
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `A função "${declaracao.funcao}" da biblioteca "${declaracao.biblioteca}" não está disponível neste interpretador.`,
+                declaracao.linha
+            );
+        }
+
+        const argumentos = [];
+        for (const argumento of declaracao.argumentos) argumentos.push(await this.avaliar(argumento));
+        const resultado = await funcao(argumentos);
+        if (declaracao.destino) {
+            // Como no original, que lê o resultado do registrador EAX, sempre há um valor.
+            await this.atribuirAoAlvo(declaracao.destino, resultado ?? 0, declaracao.linha);
+        }
+        return null;
+    }
+
+    async visitarDeclaracaoDecodifique(declaracao: Decodifique): Promise<any> {
+        throw new ErroEmTempoDeExecucao(
+            undefined,
+            `"Decodifique ${declaracao.codigo}" insere código de máquina, que não pode ser executado aqui.`,
+            declaracao.linha
+        );
     }
 
     async visitarDeclaracaoCite(declaracao: Cite): Promise<any> {

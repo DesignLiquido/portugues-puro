@@ -1,0 +1,91 @@
+import { Lexador } from "../fontes/lexador/lexador";
+import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
+import { Interpretador } from "../fontes/interpretador/interpretador";
+import { chaveFuncaoExterna } from "../fontes/interpretador/funcoes-externas";
+
+describe('Processe', () => {
+    let saidas: string[];
+    let interpretador: Interpretador;
+
+    const executar = async (linhas: string[]) => {
+        saidas = [];
+        interpretador = new Interpretador((saida: string) => saidas.push(saida));
+        const { simbolos } = new Lexador().mapear(linhas);
+        await interpretador.interpretar(new AvaliadorSintatico().analisar(simbolos));
+    };
+
+    const mensagemDeErro = () => interpretador.erros[0]?.erroInterno?.message;
+
+    it('Chama MulDiv com argumentos em várias linhas e comentários, como na biblioteca original', async () => {
+        await executar([
+            'Uma fração é uma estrutura com um número denominado numerador e um número denominado denominador.',
+            'Atribua 7 para o numerador desta fração.',
+            'Atribua 2 para o denominador desta fração.',
+            'Atribua 5 para um número.',
+            'Processe "kernel32.dll" "MulDiv" com \\ Multiplica e divide.',
+            '  \\ Documentação: -> https://learn.microsoft.com/',
+            '    O número [nNumber]',
+            '    e O numerador desta fração [nNumerator]',
+            '    e O denominador desta fração [nDenominator]',
+            'Retornando o número.',
+            'Escreva o número.',
+        ]);
+        expect(interpretador.erros).toEqual([]);
+        expect(saidas).toEqual(['18']);
+    });
+
+    it('Arredonda metades para longe do zero e devolve -1 na divisão por zero', async () => {
+        await executar([
+            'Processe "kernel32.dll" "MulDiv" com -5 e 1 e 2 retornando um número.',
+            'Escreva o número.',
+            'Processe "kernel32.dll" "MulDiv" usando 5 e 1 e 0 retornando o número.',
+            'Escreva o número.',
+        ]);
+        expect(saidas).toEqual(['-3', '-1']);
+    });
+
+    it('Guarda o resultado em um conceito novo com "denominado"', async () => {
+        await executar([
+            'Processe "kernel32.dll" "GetLastError" retornando um número denominado status de erro.',
+            'Escreva o status de erro.',
+        ]);
+        expect(saidas).toEqual(['0']);
+    });
+
+    it('Aceita "recebendo" e "obtendo", e chamadas sem argumentos nem resultado', async () => {
+        await executar([
+            'Processe "kernel32.dll" "GetTickCount" recebendo um número.',
+            'Processe "user32.dll" "MessageBeep" com 0 obtendo uma contagem.',
+            'Processe "kernel32.dll" "Beep".',
+            'Escreva a contagem.',
+        ]);
+        expect(interpretador.erros).toEqual([]);
+        expect(saidas).toEqual(['1']);
+    });
+
+    it('Usa funções externas acrescentadas por quem usa o interpretador', async () => {
+        saidas = [];
+        interpretador = new Interpretador((saida: string) => saidas.push(saida));
+        interpretador.funcoesExternas.set(chaveFuncaoExterna('User32.DLL', 'GetKeyState'), ([tecla]) => tecla * 2);
+        const { simbolos } = new Lexador().mapear([
+            'Processe "user32.dll" "GetKeyState" com 21 retornando um número.',
+            'Escreva o número.',
+        ]);
+        await interpretador.interpretar(new AvaliadorSintatico().analisar(simbolos));
+        expect(saidas).toEqual(['42']);
+    });
+
+    it('Informa quando a função não está disponível', async () => {
+        await executar(['Processe "user32.dll" "ShowWindow" com 0 e 6.']);
+        expect(mensagemDeErro()).toBe('A função "ShowWindow" da biblioteca "user32.dll" não está disponível neste interpretador.');
+    });
+
+    it('Lê a forma indireta, mas não executa código nativo', async () => {
+        await executar(['Atribua 0 para um ponteiro.', 'Processe o ponteiro com 1 retornando um número.']);
+        expect(mensagemDeErro()).toMatch(/com um ponteiro chama código nativo/);
+    });
+
+    it('Exige o nome da função depois do nome da biblioteca', async () => {
+        await expect(executar(['Processe "kernel32.dll" com 1.'])).rejects.toThrow(/Esperado o nome da função, entre aspas/);
+    });
+});

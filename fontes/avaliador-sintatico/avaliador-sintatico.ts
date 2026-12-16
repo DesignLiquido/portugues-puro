@@ -31,6 +31,8 @@ import { Substitua } from "../declaracoes/substitua";
 import { Apare } from "../declaracoes/apare";
 import { RemovaAspas } from "../declaracoes/remova-aspas";
 import { Cite } from "../declaracoes/cite";
+import { Processe } from "../declaracoes/processe";
+import { Decodifique } from "../declaracoes/decodifique";
 import { Global } from "../declaracoes/global";
 import { Limpe } from "../declaracoes/limpe";
 import { Destrua } from "../declaracoes/destrua";
@@ -51,6 +53,9 @@ const artigosEPronomes = [
 ];
 
 /** Símbolos que podem iniciar um valor: "e" antes deles separa dois valores ou dois campos. */
+/** Palavras que introduzem o conceito que recebe o resultado de "Processe". */
+const palavrasDeDevolucao = ['retornando', 'recebendo', 'obtendo'];
+
 const iniciosDeValor = [
     ...artigosEPronomes,
     tiposDeSimbolos.NÚMERO,
@@ -1752,6 +1757,82 @@ export class AvaliadorSintatico {
         return new Apare(verbo.linha, alvo, frase.lado, quantidade, frase.caractere);
     }
 
+    /**
+     * Processe "<biblioteca>" "<função>" [com|usando <valor> e <valor> ...] [retornando|recebendo|obtendo <referência>].
+     * Processe <ponteiro> [com|usando ...] [retornando ...].
+     */
+    private declaracaoProcesse(): Processe {
+        const verbo = this.avancarEDevolverAnterior();
+        const exemplo = `Ex.: "Processe "kernel32.dll" "GetTickCount" retornando um número."`;
+        const palavrasDeParadaAnteriores = this.palavrasDeParada;
+        this.palavrasDeParada = new Set([...palavrasDeParadaAnteriores, ...palavrasDeDevolucao, 'com', 'usando']);
+        try {
+            let externa: { biblioteca: string, funcao: string } | { ponteiro: Construto };
+            if (this.verificarTipoSimboloAtual(tiposDeSimbolos.TEXTO)) {
+                const biblioteca = String(this.avancarEDevolverAnterior().literal);
+                if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.TEXTO)) {
+                    throw this.erro(this.simboloAtual(), `Esperado o nome da função, entre aspas, após a biblioteca "${biblioteca}" em "${verbo.lexema}". ${exemplo}`);
+                }
+                externa = { biblioteca, funcao: String(this.avancarEDevolverAnterior().literal) };
+            } else {
+                externa = { ponteiro: this.expressao(`Esperado o nome da biblioteca, entre aspas, ou um ponteiro após "${verbo.lexema}". ${exemplo}`) };
+            }
+
+            const argumentos: Construto[] = [];
+            if (['com', 'usando'].includes(this.lexemaAtual())) {
+                const preposicao = this.avancarEDevolverAnterior();
+                argumentos.push(this.expressao(`Esperado um argumento após "${preposicao.lexema}" em "${verbo.lexema}".`, true));
+                while (this.simboloAtualEConjuncaoSeparadora()) {
+                    this.avancarEDevolverAnterior();
+                    argumentos.push(this.expressao(`Esperado um argumento após "e" em "${verbo.lexema}".`, true));
+                }
+            }
+
+            let destino: ReferenciaContexto | AcessoPossessivo | undefined;
+            if (palavrasDeDevolucao.includes(this.lexemaAtual())) {
+                const devolucao = this.avancarEDevolverAnterior();
+                destino = this.referencia(`Esperado o conceito que recebe o resultado após "${devolucao.lexema}", como em "retornando um número".`);
+            }
+
+            this.consumirFimDeDeclaracao();
+            return new Processe(verbo.linha, externa, argumentos, destino);
+        } finally {
+            this.palavrasDeParada = palavrasDeParadaAnteriores;
+        }
+    }
+
+    /**
+     * Aloque memória para <referência>.
+     * No original, reserva a memória de uma estrutura; aqui, como "Crie", dá ao conceito
+     * os valores iniciais do seu tipo.
+     */
+    private declaracaoAloque(): Crie {
+        const verbo = this.avancarEDevolverAnterior();
+        const exemplo = `Ex.: "Aloque memória para o vértice."`;
+        if (this.lexemaAtual() !== 'memória') {
+            throw this.erro(this.simboloAtual(), `Esperado "memória" após "${verbo.lexema}". ${exemplo}`);
+        }
+        this.avancarEDevolverAnterior();
+        if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.PARA)) {
+            throw this.erro(this.simboloAtual(), `Esperado "para" após "memória" em "${verbo.lexema}". ${exemplo}`);
+        }
+        this.avancarEDevolverAnterior();
+        const alvo = this.referencia(`Esperado o conceito após "para" em "${verbo.lexema}". ${exemplo}`);
+        this.consumirFimDeDeclaracao();
+        return new Crie(verbo.linha, alvo);
+    }
+
+    /** Decodifique $<código de máquina em hexadecimal>. */
+    private declaracaoDecodifique(): Decodifique {
+        const verbo = this.avancarEDevolverAnterior();
+        if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.HEXADECIMAL)) {
+            throw this.erro(this.simboloAtual(), `Esperado o código de máquina em hexadecimal após "${verbo.lexema}", como em "Decodifique $C7C001000000."`);
+        }
+        const codigo = this.avancarEDevolverAnterior().lexema;
+        this.consumirFimDeDeclaracao();
+        return new Decodifique(verbo.linha, codigo);
+    }
+
     /** Cite <referência>. */
     private declaracaoCite(): Cite {
         const verbo = this.avancarEDevolverAnterior();
@@ -2039,6 +2120,9 @@ export class AvaliadorSintatico {
                 if (verbo in verbosDeLetras) return this.declaracaoAltereLetras();
                 if (verbo === 'substitua') return this.declaracaoSubstitua();
                 if (verbo === 'cite') return this.declaracaoCite();
+                if (verbo === 'processe') return this.declaracaoProcesse();
+                if (verbo === 'decodifique') return this.declaracaoDecodifique();
+                if (verbo === 'aloque') return this.declaracaoAloque();
                 if (verbo === 'elimine' && this.lexemaEm(this.atual + 1) === 'os' && this.lexemaEm(this.atual + 2) === 'resíduos') {
                     return this.declaracaoElimineResiduos();
                 }

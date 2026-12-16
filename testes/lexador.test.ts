@@ -147,5 +147,25 @@ describe('Lexador', () => {
                 expect(resultado.erros[0].mensagem).toMatch(/Observação não finalizada/);
             });
         });
+
+        describe('Hífens e barras', () => {
+            it('Fazem parte da palavra quando ficam entre letras', () => {
+                const resultado = lexador.mapear(["Escreva o código-fonte e a quantidade de twips/pixel e o fluxo de entrada/saída."]);
+                expect(resultado.erros).toHaveLength(0);
+                expect(resultado.simbolos.map(s => s.lexema)).toEqual(
+                    ['Escreva', 'o', 'código-fonte', 'e', 'a', 'quantidade', 'de', 'twips/pixel', 'e', 'o', 'fluxo', 'de', 'entrada/saída', '.']);
+            });
+
+            it('Continuam sendo sinais com espaços ou números ao redor', () => {
+                const resultado = lexador.mapear(["Atribua -1 / 2 - 3/4 para o número."]);
+                expect(resultado.erros).toHaveLength(0);
+                expect(resultado.simbolos.map(s => s.lexema)).toEqual(['Atribua', '-', '1', '/', '2', '-', '3', '/', '4', 'para', 'o', 'número', '.']);
+            });
+
+            it('Não fazem parte da palavra no fim dela', () => {
+                const resultado = lexador.mapear(["a fração/ 2 e a fração- 1"]);
+                expect(resultado.simbolos.map(s => s.lexema)).toEqual(['a', 'fração', '/', '2', 'e', 'a', 'fração', '-', '1']);
+            });
+        });
     });    
 });
