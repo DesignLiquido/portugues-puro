@@ -16,6 +16,7 @@ import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
 import { Esvazie } from "../declaracoes/esvazie";
 import { Permute } from "../declaracoes/permute";
+import { Preserve } from "../declaracoes/preserve";
 import { Estrutura } from "../declaracoes/estrutura";
 import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../declaracoes/listas";
 import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
@@ -574,6 +575,24 @@ export class Interpretador implements VisitanteComumInterface {
             `Use "Remova" e "Insira" para mudar os itens de lugar, ou trabalhe com a lista inteira, como em "Esvazie os vértices."`,
             linha
         );
+    }
+
+    async visitarDeclaracaoPreserve(declaracao: Preserve): Promise<any> {
+        const contexto = this.pilhaEscoposExecucao.topoDaPilha().contexto;
+        const nome = declaracao.parametro.nome;
+        const nomeOriginal = `${nome} original`;
+
+        // Executado de novo (por exemplo, depois de um "Reitere"), recomeça a cópia a partir do original.
+        if (Object.prototype.hasOwnProperty.call(contexto, nomeOriginal)) {
+            contexto[nome].valor = this.clonarValor(contexto[nomeOriginal].valor);
+            return null;
+        }
+
+        // Uma rotina com vários cabeçalhos pode ter sido chamada por um que não tem este parâmetro.
+        const original: Conceito = contexto[nome] ?? this.resolverConceito(declaracao.parametro);
+        contexto[nomeOriginal] = original;
+        contexto[nome] = { nome, valor: this.clonarValor(original.valor), tipo: original.tipo };
+        return null;
     }
 
     async visitarDeclaracaoPermute(declaracao: Permute): Promise<any> {

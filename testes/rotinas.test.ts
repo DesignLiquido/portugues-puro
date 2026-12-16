@@ -4,6 +4,7 @@ import { Interpretador } from "../fontes/interpretador/interpretador";
 import { ChamadaDecisor } from "../fontes/construtos/chamada-decisor";
 import { Chamada } from "../fontes/declaracoes/chamada";
 import { DefinicaoRotina } from "../fontes/declaracoes/rotina";
+import { Preserve } from "../fontes/declaracoes/preserve";
 
 describe('Rotinas', () => {
     let lexador: Lexador;
@@ -676,6 +677,102 @@ describe('Rotinas', () => {
             } catch (erro: any) {
                 expect(erro.simbolo.linha).toBe(1);
             }
+        });
+    });
+
+    describe('Preserve', () => {
+        const fracao = [
+            'Uma fração é uma estrutura com um numerador e um denominador.',
+            'Um numerador é um número.',
+            'Um denominador é um número.',
+        ];
+
+        it.each(['Preserve', 'Isole', 'Conserve'])('"%s o número." dentro de uma rotina', (verbo) => {
+            const [rotina] = analisar([
+                'Rotina para que se mostre um número:',
+                `  ${verbo} o número.`,
+            ]);
+            expect(rotina.corpo[0]).toBeInstanceOf(Preserve);
+            expect(rotina.corpo[0].parametro.nome).toBe('número');
+        });
+
+        it('As alterações à cópia não chegam a quem chamou', async () => {
+            const saidas = await executar([
+                'Função para que se determine se um número é ímpar:',
+                '  Preserve o número.',
+                '  Itere.',
+                '    Se o número for menor do que 2, pare.',
+                '    Subtraia 2 desde o número.',
+                '  Reitere.',
+                '  Se o número for 1, diga sim.',
+                '  Diga não.',
+                'Atribua 7 para um valor.',
+                'Se o valor for ímpar, escreva "ímpar".',
+                'Escreva o valor.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['ímpar', '7']);
+        });
+
+        it('Estruturas são copiadas, e o original continua acessível', async () => {
+            const saidas = await executar([
+                ...fracao,
+                'Rotina para que se teste uma fração:',
+                '  Preserve a fração.',
+                '  Atribua 99 para o numerador desta fração.',
+                '  Escreva o numerador desta fração junto com "/" junto com o numerador desta fração original.',
+                '  Atribua 5 para o denominador desta fração original.',
+                'Atribua 3 para o numerador desta fração.',
+                'Teste a fração.',
+                'Escreva a fração.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['99/3', '{"numerador":3,"denominador":5}']);
+        });
+
+        it('Campos passados como argumentos também são protegidos', async () => {
+            const saidas = await executar([
+                ...fracao,
+                'Rotina para que se dobre um número:',
+                '  Preserve o número.',
+                '  Multiplique o número por 2.',
+                '  Escreva o número.',
+                'Atribua 4 para o numerador desta fração.',
+                'Dobre o numerador desta fração.',
+                'Escreva o numerador desta fração.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['8', '4']);
+        });
+
+        it('Executado de novo, recomeça a cópia a partir do original', async () => {
+            const saidas = await executar([
+                'Rotina para que se teste um número:',
+                '  Preserve o número.',
+                '  Atribua 0 para um passo.',
+                '  Itere.',
+                '    Adicione 1 ao passo.',
+                '    Se o passo for 3, pare.',
+                '    Subtraia 1 desde o número.',
+                '    Escreva o número.',
+                '    Preserve o número.',
+                '  Reitere.',
+                'Atribua 10 para um valor.',
+                'Teste o valor.',
+                'Escreva o valor.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['9', '9', '10']);
+        });
+
+        it.each([
+            [['Preserve o número.'], /só pode ser usado dentro de rotinas/],
+            [['Rotina para que se teste um número:', '  Preserve o total.'], /"total" não é um parâmetro desta rotina\. Os parâmetros são: "número"\./],
+            [['Rotina para que se teste:', '  Preserve o total.'], /Esta rotina não tem parâmetros\./],
+            [['Rotina para que se teste uma fração:', '  Preserve o numerador desta fração.'], /protege um parâmetro inteiro, e não um campo\. Proteja o parâmetro que contém o campo: "fração"\./],
+            [['Rotina para que se teste um número:', '  Se o número for 1, preserve o número.'], /não pode ser usado dentro de uma condição/],
+        ])('Erro: %j', (linhas, erro) => {
+            expect(erroSintatico(linhas)).toMatch(erro);
         });
     });
 });

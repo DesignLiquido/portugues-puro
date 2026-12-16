@@ -26,6 +26,7 @@ import { distintivos, pluraisDoTipo } from "../interpretador/registro-tipos";
 import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../declaracoes/listas";
 import { Esvazie } from "../declaracoes/esvazie";
 import { Permute } from "../declaracoes/permute";
+import { Preserve } from "../declaracoes/preserve";
 
 /**
  * Contrações que indicam posse: "a largura DESTA caixa".
@@ -85,6 +86,9 @@ const declaracoesPermitidasEmCondicao = [
     tiposDeSimbolos.DIGA,
     tiposDeSimbolos.IDENTIFICADOR // Chamadas de rotinas.
 ];
+
+/** Verbos que protegem um parâmetro de rotina, como no compilador original. */
+const verbosDeProtecao = ['preserve', 'isole', 'conserve'];
 
 /** Tipos primitivos, conhecidos antes de qualquer definição. */
 const tiposPrimitivos = ['número', 'byte', 'string', 'texto', 'caractere', 'sinalizador', 'estrutura'];
@@ -828,6 +832,10 @@ export class AvaliadorSintatico {
                 throw this.erro(simbolo, `"${simbolo.lexema}" não pode ser usado dentro de uma condição.`);
             }
 
+            if (simbolo.tipo === tiposDeSimbolos.IDENTIFICADOR && verbosDeProtecao.includes(this.lexemaAtual())) {
+                throw this.erro(simbolo, `"${simbolo.lexema}" não pode ser usado dentro de uma condição. Use-o no início da rotina.`);
+            }
+
             corpo.push(this.resolverDeclaracao());
         } while (this.ultimoTerminador !== tiposDeSimbolos.PONTO);
 
@@ -1349,6 +1357,32 @@ export class AvaliadorSintatico {
         return new Obtenha(verbo.linha, alvo, origem, regressivamente);
     }
 
+    /** Preserve|Isole|Conserve <parâmetro>. */
+    private declaracaoPreserve(): Preserve {
+        const verbo = this.avancarEDevolverAnterior();
+        const referencia = this.referencia(`Esperado o parâmetro a proteger após "${verbo.lexema}", como em "${verbo.lexema} o número."`);
+        if (!(referencia instanceof ReferenciaContexto)) {
+            throw this.erro(verbo, `"${verbo.lexema}" protege um parâmetro inteiro, e não um campo. Proteja o parâmetro que contém o campo` +
+                (referencia.dono instanceof ReferenciaContexto ? `: "${referencia.dono.nome}".` : '.'));
+        }
+        if (!this.rotinaAtual) {
+            throw this.erro(verbo, `"${verbo.lexema}" só pode ser usado dentro de rotinas, para proteger um parâmetro.`);
+        }
+
+        const parametros = new Set(this.rotinaAtual.cabecalhos.flatMap(c => c.parametros.map(p => p.nome)));
+        if (!parametros.has(referencia.nome)) {
+            const lista = [...parametros].map(p => `"${p}"`).join(', ');
+            throw this.erro(
+                verbo,
+                `Apenas parâmetros podem ser protegidos com "${verbo.lexema}", e "${referencia.nome}" não é um parâmetro desta rotina.` +
+                (lista ? ` Os parâmetros são: ${lista}.` : ` Esta rotina não tem parâmetros.`)
+            );
+        }
+
+        this.consumirFimDeDeclaracao();
+        return new Preserve(verbo.linha, referencia);
+    }
+
     /** Permute <referência> com <referência>. */
     private declaracaoPermute(): Permute {
         const verbo = this.avancarEDevolverAnterior();
@@ -1538,6 +1572,7 @@ export class AvaliadorSintatico {
                 if (verbo === 'classifique') return this.declaracaoClassifique();
                 if (verbo === 'subdivida') return this.declaracaoSubdivida();
                 if (verbo === 'permute') return this.declaracaoPermute();
+                if (verbosDeProtecao.includes(verbo)) return this.declaracaoPreserve();
                 throw this.erro(
                     this.simbolos[this.atual],
                     `Declaração não reconhecida iniciada por "${this.simbolos[this.atual].lexema}": ` +
