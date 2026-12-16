@@ -219,7 +219,7 @@ const formasVerbais: { [forma: string]: string } = Object.fromEntries(Object.ent
  */
 const palavrasEquivalentes: { [palavra: string]: string } = {
     a: 'o', os: 'o', as: 'o',
-    desaloque: 'destrua',
+    desaloque: 'destrua', deallocate: 'destrua',
 };
 
 /**
@@ -691,8 +691,9 @@ export class AvaliadorSintatico {
             return this.restoReferencia(this.avancarEDevolverAnterior());
         }
 
-        // "a" antes de um artigo indefinido é a preposição: "Atribua 2 a uns outros twips."
-        if (this.lexemaAtual() === 'a' && this.simboloSeguinte()?.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS) {
+        // "a" antes de um artigo é a preposição: "Atribua 2 a uns outros twips.", "Insira a lista a as listas ...".
+        if (this.lexemaAtual() === 'a' &&
+            [tiposDeSimbolos.ARTIGOS_INDEFINIDOS, tiposDeSimbolos.ARTIGOS_DEFINIDOS].includes(this.simboloSeguinte()?.tipo)) {
             const preposicao = this.avancarEDevolverAnterior();
             return this.referencia(`Esperado um artigo após "${preposicao.lexema}", como em "a um número".`);
         }
@@ -1291,14 +1292,15 @@ export class AvaliadorSintatico {
      */
     private tamanhoInicioCabecalho(indice: number): number {
         const simbolo = this.simbolos[indice];
-        if (!simbolo || simbolo.coluna !== 0) return 0;
+        // A biblioteca original tem cabeçalhos recuados por um espaço, por engano: " Rotina para que se ...".
+        if (!simbolo || simbolo.coluna > 1) return 0;
 
         if (iniciosDeCabecalho.includes(this.lexemaEm(indice)) &&
             this.lexemaEm(indice + 1) === 'para' && this.lexemaEm(indice + 2) === 'que' && this.lexemaEm(indice + 3) === 'se') {
             return 4;
         }
 
-        if (this.lexemaEm(indice) === 'para' && this.lexemaEm(indice + 1) === 'que' && this.lexemaEm(indice + 2) === 'se') {
+        if (simbolo.coluna === 0 && this.lexemaEm(indice) === 'para' && this.lexemaEm(indice + 1) === 'que' && this.lexemaEm(indice + 2) === 'se') {
             return 3;
         }
 
@@ -1335,7 +1337,13 @@ export class AvaliadorSintatico {
             const seguinte = this.simboloSeguinte();
             if (simbolo.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS && seguinte?.tipo === tiposDeSimbolos.IDENTIFICADOR) {
                 this.avancarEDevolverAnterior();
-                const tipo = this.juntarNome(this.nomeParametro());
+                const inicioNome = this.atual;
+                let tipo = this.juntarNome(this.nomeParametro());
+                // "umas listas em umas listas anteriores": cortado no tipo, o nome repetiria um parâmetro.
+                if (parametros.some(p => p.nome === tipo)) {
+                    this.atual = inicioNome;
+                    tipo = this.juntarNome(this.nomeParametro(false));
+                }
                 // "um nome denominado nome do campo": o parâmetro "nome do campo", do tipo "nome".
                 let nome = tipo;
                 if (this.simboloAtualEDenominado()) {
@@ -1484,6 +1492,23 @@ export class AvaliadorSintatico {
     }
 
     /**
+     * Palavras da linguagem que a biblioteca original usa também em nomes, logo depois de um artigo:
+     * "um comece largura", "o comece largura". Nessa posição, viram identificadores.
+     */
+    private reclassificarPalavrasEmNomes(): void {
+        const artigos = [tiposDeSimbolos.ARTIGOS_DEFINIDOS, tiposDeSimbolos.ARTIGOS_INDEFINIDOS, tiposDeSimbolos.CONTRAÇÕES];
+        for (let indice = 1; indice < this.simbolos.length - 1; indice++) {
+            const simbolo = this.simbolos[indice];
+            const reclassificavel = simbolo.tipo === tiposDeSimbolos.COMECE ||
+                (simbolo.tipo === tiposDeSimbolos.VERBOS && !(simbolo.lexema.toLowerCase() in formasVerbais));
+            if (reclassificavel && artigos.includes(this.simbolos[indice - 1].tipo) &&
+                this.simbolos[indice + 1].tipo === tiposDeSimbolos.IDENTIFICADOR && this.simbolos[indice + 1].linha === simbolo.linha) {
+                simbolo.tipo = tiposDeSimbolos.IDENTIFICADOR;
+            }
+        }
+    }
+
+    /**
      * Coleta os nomes de variáveis globais que têm palavras da linguagem ou sinais:
      * "O símbolo menor do que é um byte igual a 60.", "O sinal de /milheiro é um byte igual a 137.".
      * O nome vai do artigo, no início da linha, até "é", "são", "está" ou "estão" na mesma linha.
@@ -1575,7 +1600,7 @@ export class AvaliadorSintatico {
         this.atual = rotina.fimCabecalhos;
         this.rotinaAtual = rotina;
         try {
-            while (this.simboloAtual() !== undefined && this.simboloAtual().coluna > 0) {
+            while (this.simboloAtual() !== undefined && this.simboloAtual().coluna > 0 && !this.tamanhoInicioCabecalho(this.atual)) {
                 const simbolo = this.simboloAtual();
                 if (simbolo.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS) {
                     throw this.erro(simbolo, `Definições de tipos não podem ficar dentro de rotinas.`);
@@ -1666,6 +1691,13 @@ export class AvaliadorSintatico {
                 }
 
                 if (lexema !== '' && normalizarPalavra(lexema) === normalizarPalavra(unidade.lexema)) {
+                    this.avancarEDevolverAnterior();
+                    continue;
+                }
+
+                // "a as formas" é "às formas", sem a contração: corresponde a "para umas formas".
+                if (lexema === 'a' && proxima?.tipo === 'parametro' && preposicoesEquivalentes(unidade.lexema, 'a') &&
+                    [tiposDeSimbolos.ARTIGOS_DEFINIDOS, tiposDeSimbolos.ARTIGOS_INDEFINIDOS].includes(this.simbolos[this.atual + 1]?.tipo)) {
                     this.avancarEDevolverAnterior();
                     continue;
                 }
@@ -2392,7 +2424,7 @@ export class AvaliadorSintatico {
      * O comando é guardado para ser executado se nenhuma rotina aceitar os tipos dos argumentos.
      */
     private alternativaNativa(inicio: number, verbo: string): Declaracao | undefined {
-        if (!['converta', 'crie', 'acrescente', 'anteponha', 'remova', 'insira', 'esvazie', 'limpe', 'destrua', 'desaloque', 'obtenha', 'classifique', 'subdivida', 'encontre', 'permute', 'uppercase', 'lowercase', 'capitalize', 'substitua', 'elimine', 'cite', ...verbosComEm, ...verbosComPara, 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
+        if (!['converta', 'crie', 'acrescente', 'anteponha', 'remova', 'insira', 'esvazie', 'limpe', 'destrua', 'desaloque', 'deallocate', 'obtenha', 'classifique', 'subdivida', 'encontre', 'permute', 'uppercase', 'lowercase', 'capitalize', 'substitua', 'elimine', 'cite', ...verbosComEm, ...verbosComPara, 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
             return undefined;
         }
 
@@ -2444,7 +2476,7 @@ export class AvaliadorSintatico {
                 if (verbo === 'insira') return this.declaracaoInsira();
                 if (verbo === 'esvazie') return this.declaracaoEsvazie();
                 if (verbo === 'limpe') return this.declaracaoLimpe();
-                if (verbo === 'destrua' || verbo === 'desaloque') return this.declaracaoDestrua();
+                if (['destrua', 'desaloque', 'deallocate'].includes(verbo)) return this.declaracaoDestrua();
                 if (verbo === 'obtenha') return this.declaracaoObtenha();
                 if (verbo === 'classifique') return this.declaracaoClassifique();
                 if (verbo === 'subdivida') return this.declaracaoSubdivida();
@@ -2514,11 +2546,11 @@ export class AvaliadorSintatico {
 
     /**
      * Avança pelo menos um símbolo e depois até o próximo símbolo da coluna 0,
-     * onde começa a próxima declaração de alto nível.
+     * onde começa a próxima declaração de alto nível, ou até um cabeçalho de rotina.
      */
     private sincronizar(): void {
         this.atual++;
-        while (this.atual < this.simbolos.length && this.simbolos[this.atual].coluna !== 0) {
+        while (this.atual < this.simbolos.length && this.simbolos[this.atual].coluna !== 0 && !this.tamanhoInicioCabecalho(this.atual)) {
             this.atual++;
         }
     }
@@ -2535,6 +2567,7 @@ export class AvaliadorSintatico {
         this.globaisDeclaradas = new Map();
         let declaracoes: Declaracao[] = [];
 
+        this.reclassificarPalavrasEmNomes();
         this.coletarTipos();
         this.coletarRotinas();
 

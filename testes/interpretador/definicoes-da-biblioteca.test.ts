@@ -160,4 +160,56 @@ describe('Definições da biblioteca original', () => {
         ]);
         expect(saidas).toEqual(['inexistente', '7']);
     });
+
+    it('Cabeçalho recuado por um espaço ainda é cabeçalho', async () => {
+        await executar([
+            'Rotina para que se dobre um número:',
+            '  Escreva o número.',
+            '',
+            ' Rotina para que se avance um número:',
+            '  Escreva "avançou".',
+            'Avance 1.',
+        ]);
+        expect(saidas).toEqual(['avançou']);
+    });
+
+    it('Verbos da linguagem logo após um artigo fazem parte do nome: "o comece largura"', async () => {
+        await executar([
+            'Atribua 3 para um comece largura.',
+            'Adicione 2 para o comece largura.',
+            'Escreva o comece largura.',
+        ]);
+        expect(saidas).toEqual(['5']);
+    });
+
+    it('Nome de parâmetro cortado no tipo que repetiria outro fica inteiro: "umas listas posteriores"', () => {
+        const avaliador: any = new AvaliadorSintatico();
+        avaliador.analisar(new Lexador().mapear([
+            'Um vértice é uma lista com um número denominado x.',
+            'Rotina para que se reparta uns vértices em uns vértices anteriores e uns vértices posteriores:',
+            '  Retorne.',
+        ]).simbolos);
+        expect(avaliador.cabecalhos[0].parametros.map((p: any) => p.nome)).toEqual(['vértices', 'vértices anteriores', 'vértices posteriores']);
+    });
+
+    it('"a" seguido de artigo corresponde a "para" do cabeçalho: "Copie 1 a as formas"', async () => {
+        await executar([
+            'Rotina para que se copie um número para uma forma:',
+            '  Escreva "copiado".',
+            'Atribua 2 para uma forma.',
+            'Copie 1 a a forma.',
+        ]);
+        expect(saidas).toEqual(['copiado']);
+    });
+
+    it('"Deallocate" é sinônimo de "Destrua"', async () => {
+        await executar([
+            'Uma imagem é uma estrutura com um número denominado largura.',
+            'Rotina para que se destrua uma imagem:',
+            '  Escreva "destruída".',
+            'Crie uma imagem.',
+            'Deallocate a imagem.',
+        ]);
+        expect(saidas).toEqual(['destruída']);
+    });
 });
