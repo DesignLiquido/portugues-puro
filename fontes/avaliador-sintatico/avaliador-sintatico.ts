@@ -126,8 +126,9 @@ const verbosComEm = ['coloque', 'deixe', 'ponha'];
 /**
  * As frases de "Remova" que aparam textos, como na biblioteca original.
  * `quantidade`: um número fixo de caracteres, 'usando' (lido após o texto) ou ausente (caracteres ignoráveis).
+ * `caractere`: um caractere a remover do final, se o texto terminar com ele.
  */
-const frasesDeAparar: { palavras: string[], lado: 'início' | 'final', quantidade?: number | 'usando' }[] = [
+const frasesDeAparar: { palavras: string[], lado: 'início' | 'final', quantidade?: number | 'usando', caractere?: string }[] = [
     { palavras: ['o', 'primeiro', 'caractere'], lado: 'início', quantidade: 1 },
     { palavras: ['o', 'último', 'caractere'], lado: 'final', quantidade: 1 },
     { palavras: ['os', 'dois', 'primeiros', 'caracteres'], lado: 'início', quantidade: 2 },
@@ -140,6 +141,9 @@ const frasesDeAparar: { palavras: string[], lado: 'início' | 'final', quantidad
     { palavras: ['os', 'caracteres', 'ignoráveis', 'no', 'final'], lado: 'final' },
     { palavras: ['inicial', 'noise'], lado: 'início' },
     { palavras: ['algum', 'caractere', 'ignorável', 'final'], lado: 'final' },
+    { palavras: ['alguma', 'barra', 'invertida', 'final'], lado: 'final', caractere: '\\' },
+    { palavras: ['alguma', 'quebra', 'de', 'linha', 'final'], lado: 'final', caractere: '\n' },
+    { palavras: ['algum', 'retorno', 'de', 'carro', 'final'], lado: 'final', caractere: '\r' },
 ];
 const verbosComPara = ['altere', 'mude', 'modifique'];
 
@@ -1659,7 +1663,7 @@ export class AvaliadorSintatico {
         }
 
         this.consumirFimDeDeclaracao();
-        return new Apare(verbo.linha, alvo, frase.lado, quantidade);
+        return new Apare(verbo.linha, alvo, frase.lado, quantidade, frase.caractere);
     }
 
     /** Cite <referência>. */

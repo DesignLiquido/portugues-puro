@@ -319,4 +319,51 @@ describe('Aparar textos', () => {
             expect(mensagemDeErro()).toBe('"número" não é um texto, então não é possível citá-lo.');
         });
     });
+
+    describe('Remova alguma barra invertida final', () => {
+        it.each([
+            ['Remova alguma barra invertida final desde o endereço completo.', '\\', 'endereço completo'],
+            ['Remova alguma quebra de linha final desde a string.', '\n', 'string'],
+            ['Remova algum retorno de carro final desde a string.', '\r', 'string'],
+            ['Remova alguma barra invertida final dessa string.', '\\', 'string'],
+        ])('"%s"', (frase, caractere, alvo) => {
+            const [declaracao] = analisar([frase]);
+            expect(declaracao).toBeInstanceOf(Apare);
+            expect(declaracao.lado).toBe('final');
+            expect(declaracao.caractere).toBe(caractere);
+            expect(declaracao.alvo.nome).toBe(alvo);
+        });
+
+        it.each([
+            ['c:\\pasta\\', 'c:\\pasta'],
+            ['c:\\pasta\\\\', 'c:\\pasta\\'], // Remove só uma, como na biblioteca original.
+            ['c:\\pasta', 'c:\\pasta'],
+            ['\\', ''],
+            ['', ''],
+        ])('%s fica %s', async (endereco, esperado) => {
+            const saidas = await executar([
+                `Atribua "${endereco}" para um endereço completo.`,
+                'Remova alguma barra invertida final desde o endereço completo.',
+                'Escreva "[" junto com o endereço completo junto com "]".',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual([`[${esperado}]`]);
+        });
+
+        it('Altera campos de estruturas', async () => {
+            const saidas = await executar([
+                'Uma listagem é uma estrutura com uma string denominada designador.',
+                'Atribua "c:\\dados\\" para o designador desta listagem.',
+                'Remova alguma barra invertida final desde o designador desta listagem.',
+                'Escreva o designador desta listagem.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['c:\\dados']);
+        });
+
+        it('Exige um texto', async () => {
+            await executar(['Atribua 5 para um número.', 'Remova alguma barra invertida final desde o número.']);
+            expect(mensagemDeErro()).toBe('"número" não é um texto, então não é possível remover caracteres dele.');
+        });
+    });
 });

@@ -731,7 +731,10 @@ export class Interpretador implements VisitanteComumInterface {
         }
 
         let resultado: string;
-        if (declaracao.quantidade) {
+        if (declaracao.caractere !== undefined) {
+            // "Remova alguma barra invertida final": no máximo um caractere, como na biblioteca original.
+            resultado = texto.endsWith(declaracao.caractere) ? texto.slice(0, -declaracao.caractere.length) : texto;
+        } else if (declaracao.quantidade) {
             const quantidade = await this.avaliar(declaracao.quantidade);
             if (typeof quantidade !== 'number' || !Number.isInteger(quantidade) || quantidade < 0) {
                 throw new ErroEmTempoDeExecucao(
