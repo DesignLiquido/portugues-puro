@@ -17,6 +17,7 @@ import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
 import { Esvazie } from "../declaracoes/esvazie";
 import { Encontre } from "../declaracoes/encontre";
+import { AltereLetras } from "../declaracoes/altere-letras";
 import { Limpe } from "../declaracoes/limpe";
 import { Destrua } from "../declaracoes/destrua";
 import { Permute } from "../declaracoes/permute";
@@ -635,6 +636,34 @@ export class Interpretador implements VisitanteComumInterface {
         const original: Conceito = contexto[nome] ?? this.resolverConceito(declaracao.parametro);
         contexto[nomeOriginal] = original;
         contexto[nome] = { nome, valor: this.clonarValor(original.valor), tipo: original.tipo };
+        return null;
+    }
+
+    async visitarDeclaracaoAltereLetras(declaracao: AltereLetras): Promise<any> {
+        const texto = await this.avaliar(declaracao.alvo);
+        if (typeof texto !== 'string') {
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `"${this.descrever(declaracao.alvo)}" não é um texto, então não é possível converter suas letras para ${declaracao.caixa}.`,
+                declaracao.linha
+            );
+        }
+        if (declaracao.alvo instanceof AcessoPossessivo) {
+            const dono = await this.avaliarDonoDoCampo(declaracao.alvo);
+            this.exigirCampoAlteravel(declaracao.alvo, dono, this.chaveCampo(dono, declaracao.alvo.campo), 'alterado', declaracao.linha);
+        }
+
+        const converter = (trecho: string) => declaracao.caixa === 'maiúsculas' ? trecho.toLocaleUpperCase('pt-BR') : trecho.toLocaleLowerCase('pt-BR');
+        let convertido: string;
+        if (declaracao.apenasPrimeiraLetra) {
+            // Como "Capitalize" na biblioteca original: pula espaços e caracteres de controle do início.
+            const indice = texto.split('').findIndex(caractere => !/[\u0000-\u0020\u007f\u00a0]/.test(caractere));
+            convertido = indice < 0 ? texto : texto.slice(0, indice) + converter(texto[indice]) + texto.slice(indice + 1);
+        } else {
+            convertido = converter(texto);
+        }
+
+        await this.atribuirAoAlvo(declaracao.alvo, convertido, declaracao.linha);
         return null;
     }
 

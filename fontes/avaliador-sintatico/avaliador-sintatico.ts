@@ -26,6 +26,7 @@ import { distintivos, pluraisDoTipo } from "../interpretador/registro-tipos";
 import { Acrescente, Anteponha, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../declaracoes/listas";
 import { Esvazie } from "../declaracoes/esvazie";
 import { Encontre } from "../declaracoes/encontre";
+import { AltereLetras } from "../declaracoes/altere-letras";
 import { Limpe } from "../declaracoes/limpe";
 import { Destrua } from "../declaracoes/destrua";
 import { Permute } from "../declaracoes/permute";
@@ -107,6 +108,17 @@ const operadoresComparativos: OperadorCondicao[] = [
 
 /** Verbos que protegem um parâmetro de rotina, como no compilador original. */
 const verbosDeProtecao = ['preserve', 'isole', 'conserve'];
+
+/** Verbos da biblioteca original que convertem letras: "Uppercase a string.", "Capitalize a string." */
+const verbosDeLetras: { [verbo: string]: { caixa: 'maiúsculas' | 'minúsculas', apenasPrimeiraLetra: boolean } } = {
+    'uppercase': { caixa: 'maiúsculas', apenasPrimeiraLetra: false },
+    'lowercase': { caixa: 'minúsculas', apenasPrimeiraLetra: false },
+    'capitalize': { caixa: 'maiúsculas', apenasPrimeiraLetra: true },
+};
+
+/** Verbos de frases como "Coloque a string em maiúsculas." e "Mude a string para minúsculas." */
+const verbosComEm = ['coloque', 'deixe', 'ponha'];
+const verbosComPara = ['altere', 'mude', 'modifique'];
 
 /** Tipos primitivos, conhecidos antes de qualquer definição. */
 const tiposPrimitivos = ['número', 'byte', 'string', 'texto', 'caractere', 'sinalizador', 'estrutura'];
@@ -1598,6 +1610,70 @@ export class AvaliadorSintatico {
         throw this.erro(this.simboloAtual(), mensagemDeErro);
     }
 
+    /** Se a declaração atual termina com "maiúsculas" ou "minúsculas", como em "Mude a string para maiúsculas." */
+    private terminaComCaixaDeLetras(): boolean {
+        let indice = this.atual;
+        while (indice < this.simbolos.length && ![tiposDeSimbolos.PONTO, tiposDeSimbolos.PONTO_E_VÍRGULA].includes(this.simbolos[indice].tipo)) {
+            indice++;
+        }
+        return ['maiúsculas', 'minúsculas'].includes(this.simbolos[indice - 1]?.lexema.toLowerCase());
+    }
+
+    /**
+     * Uppercase|Lowercase|Capitalize <referência>.
+     * Coloque|Deixe|Ponha <alvo> em [letras] maiúsculas|minúsculas.
+     * Altere|Mude|Modifique <alvo> para [letras] maiúsculas|minúsculas.
+     * O alvo pode ser "a primeira letra de/da/desta <referência>".
+     */
+    private declaracaoAltereLetras(): AltereLetras {
+        const verbo = this.avancarEDevolverAnterior();
+        const nomeDoVerbo = verbo.lexema.toLowerCase();
+        const exemplo = verbosComEm.includes(nomeDoVerbo) ? `"${verbo.lexema} a string em maiúsculas."` : `"${verbo.lexema} a string para maiúsculas."`;
+
+        let apenasPrimeiraLetra = false;
+        let alvo: ReferenciaContexto | AcessoPossessivo;
+        const [artigo, primeira, letra] = [0, 1, 2].map(i => this.simbolos[this.atual + i]?.lexema.toLowerCase());
+        if (artigo === 'a' && primeira === 'primeira' && letra === 'letra') {
+            // "a primeira letra da string", "a primeira letra desta string", "a primeira letra de uma string".
+            this.atual += 3;
+            apenasPrimeiraLetra = true;
+            const mensagem = `Esperado de que texto é a primeira letra, como em "a primeira letra da string".`;
+            if (this.simboloAtualEPossessivo()) {
+                this.avancarEDevolverAnterior();
+                alvo = this.restoReferencia(null);
+            } else if (this.lexemaAtual() === 'de') {
+                this.avancarEDevolverAnterior();
+                alvo = this.referencia(mensagem);
+            } else if (contracoesDeDeComArtigo.includes(this.lexemaAtual())) {
+                alvo = this.restoReferencia(this.avancarEDevolverAnterior());
+            } else {
+                throw this.erro(this.simboloAtual(), mensagem);
+            }
+        } else {
+            alvo = this.referencia(`Esperado o texto a converter após "${verbo.lexema}", como em ${nomeDoVerbo in verbosDeLetras ? `"${verbo.lexema} a string."` : exemplo}`);
+        }
+
+        let caixa: 'maiúsculas' | 'minúsculas';
+        if (nomeDoVerbo in verbosDeLetras) {
+            caixa = verbosDeLetras[nomeDoVerbo].caixa;
+            apenasPrimeiraLetra = apenasPrimeiraLetra || verbosDeLetras[nomeDoVerbo].apenasPrimeiraLetra;
+        } else {
+            const preposicao = verbosComEm.includes(nomeDoVerbo) ? 'em' : 'para';
+            this.consumirLexema(preposicao, `Esperado "${preposicao}" após o texto, como em ${exemplo}`);
+            if (this.lexemaAtual() === 'letras') this.avancarEDevolverAnterior();
+            const simboloCaixa = this.simboloAtual();
+            const lexemaCaixa = simboloCaixa?.lexema.toLowerCase();
+            if (lexemaCaixa !== 'maiúsculas' && lexemaCaixa !== 'minúsculas') {
+                throw this.erro(simboloCaixa, `Esperado "maiúsculas" ou "minúsculas", como em ${exemplo}`);
+            }
+            this.avancarEDevolverAnterior();
+            caixa = lexemaCaixa;
+        }
+
+        this.consumirFimDeDeclaracao();
+        return new AltereLetras(verbo.linha, alvo, caixa, apenasPrimeiraLetra);
+    }
+
     /** Anteponha <expressão> para|ao|à|aos|às <referência>. */
     private declaracaoAnteponha(): Anteponha {
         const verbo = this.avancarEDevolverAnterior();
@@ -1647,7 +1723,7 @@ export class AvaliadorSintatico {
      * O comando é guardado para ser executado se nenhuma rotina aceitar os tipos dos argumentos.
      */
     private alternativaNativa(inicio: number, verbo: string): Declaracao | undefined {
-        if (!['converta', 'crie', 'acrescente', 'anteponha', 'remova', 'insira', 'esvazie', 'limpe', 'destrua', 'obtenha', 'classifique', 'subdivida', 'encontre', 'permute', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
+        if (!['converta', 'crie', 'acrescente', 'anteponha', 'remova', 'insira', 'esvazie', 'limpe', 'destrua', 'obtenha', 'classifique', 'subdivida', 'encontre', 'permute', 'uppercase', 'lowercase', 'capitalize', ...verbosComEm, ...verbosComPara, 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
             return undefined;
         }
 
@@ -1703,6 +1779,10 @@ export class AvaliadorSintatico {
                 if (verbo === 'subdivida') return this.declaracaoSubdivida();
                 if (verbo === 'encontre') return this.declaracaoEncontre();
                 if (verbo === 'permute') return this.declaracaoPermute();
+                if (verbo in verbosDeLetras) return this.declaracaoAltereLetras();
+                if ([...verbosComEm, ...verbosComPara].includes(verbo) && this.terminaComCaixaDeLetras()) {
+                    return this.declaracaoAltereLetras();
+                }
                 if (verbosDeProtecao.includes(verbo)) return this.declaracaoPreserve();
                 throw this.erro(
                     this.simbolos[this.atual],
