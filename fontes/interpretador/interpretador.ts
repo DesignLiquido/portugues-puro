@@ -822,9 +822,9 @@ export class Interpretador implements VisitanteComumInterface {
     }
 
     /**
-     * Registra o tipo próprio de uma variável global. Como nos tipos do programa, os campos são só os
-     * declarados; o tipo base, quando é outra estrutura, faz a variável valer também como uma dela
-     * ("O canto é um ponto com um x, um y e uma cor." pode ser passado a rotinas que pedem um ponto).
+     * Registra o tipo próprio de uma variável global, com a mesma herança dos tipos do programa:
+     * "A moldura padrão é uma caixa com uma cor." tem os campos da caixa e a cor, e vale como uma caixa.
+     * Com um item de lista como base, a variável é um item que pode estar nas listas do item original.
      */
     private registrarTipoProprio(declaracao: Global): void {
         const tipoProprio = declaracao.tipoProprio!;
@@ -841,10 +841,12 @@ export class Interpretador implements VisitanteComumInterface {
                 declaracao.linha
             );
         }
-        if (!this.tipos.raiz(base.nome)?.campos || this.tipos.ePorReferencia(base.nome)) {
+        // Itens de lista também servem de base ("A tarefa padrão é uma tarefa com um prazo."); listas, não.
+        const eItemDeLista = !!this.tipos.tipoDeItemOriginal(base.nome);
+        if (!this.tipos.raiz(base.nome)?.campos || (this.tipos.ePorReferencia(base.nome) && !eItemDeLista)) {
             throw new ErroEmTempoDeExecucao(
                 undefined,
-                `"${base.nome}" não é uma estrutura, então a variável global "${declaracao.nome}" não pode acrescentar campos a ele. ` +
+                `"${base.nome}" não é uma estrutura nem um item de lista, então a variável global "${declaracao.nome}" não pode acrescentar campos a ele. ` +
                 `Use "uma estrutura com", como em "O mouse é uma estrutura com uma tecla denominada botão esquerdo."`,
                 declaracao.linha
             );

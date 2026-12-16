@@ -246,6 +246,34 @@ describe('Variáveis globais', () => {
             expect(saidas).toEqual(['Aviso']);
         });
 
+        it('Com um item de lista como base, a variável é um item que herda os campos e entra nas listas do item', async () => {
+            const saidas = await executar([
+                'Uma tarefa é uma lista com uma string denominada título.',
+                'A tarefa padrão é uma tarefa com um número denominado dias de prazo.',
+                'Atribua "Revisar" para o título desta tarefa padrão.',
+                'Atribua 2 para o dias de prazo desta tarefa padrão.',
+                'Escreva a tarefa padrão.',
+                'Crie uma tarefa.',
+                'Atribua "Ler" para o título desta tarefa.',
+                'Acrescente a tarefa para as tarefas.',
+                'Acrescente a tarefa padrão para as tarefas.',
+                'Escreva as tarefas.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual([
+                '{"título":"Revisar","dias de prazo":2}',
+                '[{"título":"Ler"},{"título":"Revisar","dias de prazo":2}]',
+            ]);
+        });
+
+        it('Uma lista não serve de base', async () => {
+            await executar([
+                'Uma tarefa é uma lista com uma string denominada título.',
+                'A agenda é umas tarefas com uma string denominada dono.',
+            ]);
+            expect(mensagemDeErro()).toMatch(/"tarefas" não é uma estrutura nem um item de lista/);
+        });
+
         it('O tipo próprio não se confunde com tipos do programa de mesmo nome', async () => {
             const saidas = await executar([
                 'Um mouse é uma estrutura com um número denominado peso.',
@@ -259,7 +287,7 @@ describe('Variáveis globais', () => {
 
         it.each([
             ['O canto é um ponto com uma cor.', 'O tipo "ponto" da variável global "canto" não foi definido. Defina o tipo, como em "Um ponto é uma estrutura com um x e um y."'],
-            ['O limite é um número com uma cor.', '"número" não é uma estrutura, então a variável global "limite" não pode acrescentar campos a ele. Use "uma estrutura com", como em "O mouse é uma estrutura com uma tecla denominada botão esquerdo."'],
+            ['O limite é um número com uma cor.', '"número" não é uma estrutura nem um item de lista, então a variável global "limite" não pode acrescentar campos a ele. Use "uma estrutura com", como em "O mouse é uma estrutura com uma tecla denominada botão esquerdo."'],
         ])('"%s"', async (frase, mensagem) => {
             await executar([frase]);
             expect(mensagemDeErro()).toBe(mensagem);
