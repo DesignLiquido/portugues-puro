@@ -15,6 +15,7 @@ import { Declaracao } from "../declaracoes/declaracao";
 import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
 import { Esvazie } from "../declaracoes/esvazie";
+import { Limpe } from "../declaracoes/limpe";
 import { Permute } from "../declaracoes/permute";
 import { Preserve } from "../declaracoes/preserve";
 import { Estrutura } from "../declaracoes/estrutura";
@@ -649,6 +650,52 @@ export class Interpretador implements VisitanteComumInterface {
         primeiro.conceito.valor = valorSegundo;
         segundo.conceito.valor = valorPrimeiro;
         return null;
+    }
+
+    async visitarDeclaracaoLimpe(declaracao: Limpe): Promise<any> {
+        const alvo = declaracao.alvo;
+        const valor = await this.avaliar(alvo);
+        if (this.esvaziarLista(valor)) return null;
+
+        let tipoDeclarado: string | undefined;
+        let porReferencia = false;
+        if (alvo instanceof AcessoPossessivo) {
+            const dono = await this.avaliarDonoDoCampo(alvo);
+            const chave = this.chaveCampo(dono, alvo.campo);
+            const campo = this.tipos.campo(dono[TIPO_ESTRUTURA], chave);
+            porReferencia = !!campo?.referencia || this.tipos.camposDeEncadeamento(dono[TIPO_ESTRUTURA]).has(chave);
+            tipoDeclarado = campo ? this.tipos.resolverPorPrefixo(campo.tipo ?? campo.nome)?.nome : undefined;
+
+            // Campos simples recebem o valor inicial do campo, inclusive quantidades ("3 números").
+            if (campo && !porReferencia && !this.eItemDeLista(tipoDeclarado) && !this.eItemDeLista(valor?.[TIPO_ESTRUTURA])) {
+                dono[chave] = this.tipos.valorPadraoDoCampo(campo);
+                return null;
+            }
+        } else {
+            tipoDeclarado = this.resolverConceito(alvo).tipo;
+        }
+
+        // Itens de lista e estruturas apontadas por referências são limpos no lugar.
+        const tipoDoValor = valor !== null && typeof valor === 'object' ? valor[TIPO_ESTRUTURA] : undefined;
+        if (tipoDoValor && (porReferencia || this.eItemDeLista(tipoDoValor))) {
+            this.limparNoLugar(valor);
+            return null;
+        }
+        if ((valor === undefined || valor === null) && (porReferencia || this.eItemDeLista(tipoDeclarado))) {
+            return null; // Nada a limpar: o item ou a referência é inexistente.
+        }
+
+        await this.atribuirAoAlvo(alvo, this.valorVazio(valor, tipoDeclarado), declaracao.linha);
+        return null;
+    }
+
+    /** Dá a cada campo de uma estrutura o seu valor inicial, sem mexer no encadeamento das listas. */
+    private limparNoLugar(estrutura: any): void {
+        const tipo = estrutura[TIPO_ESTRUTURA];
+        const encadeamento = this.tipos.camposDeEncadeamento(tipo);
+        for (const campo of this.tipos.raiz(tipo)?.campos ?? []) {
+            if (!encadeamento.has(campo.nome)) estrutura[campo.nome] = this.tipos.valorPadraoDoCampo(campo);
+        }
     }
 
     async visitarDeclaracaoEsvazie(declaracao: Esvazie): Promise<any> {

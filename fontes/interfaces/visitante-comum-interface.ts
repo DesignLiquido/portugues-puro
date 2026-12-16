@@ -14,6 +14,7 @@ import { Escreva } from "../declaracoes/escreva";
 import { Esvazie } from "../declaracoes/esvazie";
 import { Estrutura } from "../declaracoes/estrutura";
 import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../declaracoes/listas";
+import { Limpe } from "../declaracoes/limpe";
 import { Permute } from "../declaracoes/permute";
 import { Preserve } from "../declaracoes/preserve";
 import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
@@ -36,6 +37,7 @@ export interface VisitanteComumInterface {
     visitarDeclaracaoEsvazie(declaracao: Esvazie): Promise<any>;
     visitarDeclaracaoEstrutura(declaracao: Estrutura): Promise<any>;
     visitarDeclaracaoObtenha(declaracao: Obtenha): Promise<any>;
+    visitarDeclaracaoLimpe(declaracao: Limpe): Promise<any>;
     visitarDeclaracaoOperacaoAritmetica(declaracao: OperacaoAritmetica): Promise<any>;
     visitarDeclaracaoInsira(declaracao: Insira): Promise<any>;
     visitarDeclaracaoItere(declaracao: Itere): Promise<any>;
