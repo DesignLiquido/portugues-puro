@@ -37,15 +37,75 @@ describe('Tipos base de estruturas', () => {
             expect(saidas).toEqual(['{"x":3,"y":0}']);
         });
 
-        it('Com campos próprios, o tipo tem só os seus campos, como no compilador original', async () => {
+        it('Com campos novos, o tipo herda os campos do tipo base e acrescenta os seus', async () => {
             const saidas = await executar([
                 caixa,
                 'Uma caixa colorida é uma caixa com uma string denominada cor.',
+                'Atribua 3 para a largura desta caixa colorida.',
+                'Atribua "azul" para a cor desta caixa colorida.',
                 'Escreva a caixa colorida.',
-                'Escreva a largura desta caixa colorida.',
             ]);
-            expect(saidas).toEqual(['{"cor":""}']);
-            expect(interpretador.erros[0].erroInterno.message).toBe('"caixa colorida" não possui o campo "largura".');
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"largura":3,"cor":"azul"}']);
+        });
+
+        it('Um campo com o nome de um campo do tipo base fica na posição dele, com a nova declaração', async () => {
+            const saidas = await executar([
+                'Uma ficha é uma estrutura com um número denominado código e um número denominado peso.',
+                'Uma ficha nomeada é uma ficha com uma string denominada nome e uma string denominada código.',
+                'Escreva a ficha nomeada.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"código":"","peso":0,"nome":""}']);
+        });
+
+        it('Campos que correspondem, um a um, aos tipos do tipo base são uma sobreposição, como no compilador original', async () => {
+            const saidas = await executar([
+                'Um par de números é uma estrutura com um número denominado número X e um número denominado número Y.',
+                'Uma localização é um par de números com um número denominado coordenada X e um número denominado coordenada Y.',
+                caixa,
+                caixaArredondada,
+                'Escreva a localização.',
+                'Escreva a caixa arredondada.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"coordenada x":0,"coordenada y":0}', '{"largura":0,"raio":0}']);
+        });
+
+        it('A herança vale em cadeia e com o tipo base definido depois', async () => {
+            const saidas = await executar([
+                'Uma caixa enfeitada é uma caixa colorida com uma string denominada enfeite.',
+                'Uma caixa colorida é uma caixa com uma string denominada cor.',
+                caixa,
+                'Escreva a caixa enfeitada.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"largura":0,"cor":"","enfeite":""}']);
+        });
+
+        it('Rotinas para o tipo base usam os campos herdados', async () => {
+            const saidas = await executar([
+                caixa,
+                'Uma caixa colorida é uma caixa com uma string denominada cor.',
+                'Rotina para que se meça uma caixa:',
+                '  Escreva a largura desta caixa.',
+                'Atribua 6 para a largura desta caixa colorida.',
+                'Meça a caixa colorida.',
+                'Atribua a caixa colorida para a caixa.',
+                'Escreva a caixa.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['6', '{"largura":6}']);
+        });
+
+        it('Variáveis globais com tipo próprio também herdam', async () => {
+            const saidas = await executar([
+                caixa,
+                'A moldura padrão é uma caixa com uma string denominada cor.',
+                'Escreva a moldura padrão.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"largura":0,"cor":""}']);
         });
 
         it('Em cadeia, cada tipo copia os campos do seu tipo base', async () => {
@@ -198,9 +258,9 @@ describe('Tipos base de estruturas', () => {
         it('Um campo de tipo incompatível não é copiado e fica com o que o alvo já tinha', async () => {
             const saidas = await executar([
                 'Uma ficha é uma estrutura com um número denominado código e um número denominado peso.',
-                'Uma ficha nomeada é uma ficha com uma string denominada nome e um número denominado peso.',
+                'Uma ficha nomeada é uma ficha com uma string denominada código.',
                 'Atribua 5 para o código desta ficha.',
-                'Atribua "abc" para o nome desta ficha nomeada.',
+                'Atribua "abc" para o código desta ficha nomeada.',
                 'Atribua 7 para o peso desta ficha nomeada.',
                 'Atribua a ficha nomeada para a ficha.',
                 'Escreva a ficha.',

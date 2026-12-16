@@ -28,7 +28,7 @@ import { Limpe } from "../declaracoes/limpe";
 import { Destrua } from "../declaracoes/destrua";
 import { Permute } from "../declaracoes/permute";
 import { Preserve } from "../declaracoes/preserve";
-import { Estrutura } from "../declaracoes/estrutura";
+import { CampoEstrutura, Estrutura } from "../declaracoes/estrutura";
 import { Acrescente, Anteponha, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../declaracoes/listas";
 import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
 import { DefinicaoRotina } from "../declaracoes/rotina";
@@ -131,11 +131,47 @@ export class Interpretador implements VisitanteComumInterface {
         }
 
         if (declaracao instanceof Estrutura) {
-            this.tipos.definir({ nome: declaracao.nome, base: declaracao.nomeBase, campos: declaracao.campos, feminino: declaracao.feminino });
+            this.tipos.definir({
+                nome: declaracao.nome,
+                base: declaracao.nomeBase,
+                campos: this.camposComHeranca(declaracao.nomeBase, declaracao.campos),
+                feminino: declaracao.feminino,
+            });
             return;
         }
 
         this.tipos.definir({ nome: declaracao.nome, base: declaracao.nomeBase, feminino: declaracao.feminino });
+    }
+
+    /**
+     * Os campos de uma estrutura derivada de outra ("Uma caixa colorida é uma caixa com uma cor."):
+     * os do tipo base, na ordem dele, seguidos dos novos. Um campo declarado com o nome de um campo
+     * do tipo base fica na posição dele, com a nova declaração.
+     *
+     * Quando os primeiros campos declarados correspondem, um a um, aos tipos dos campos do tipo base,
+     * a estrutura é uma sobreposição, como no compilador original, e fica só com os seus campos:
+     * "Uma localização é um par de números com uma coordenada X e uma coordenada Y." dá novos nomes
+     * aos dois números, e "Uma caixa arredondada é uma caixa com ..." pode repetir os campos da caixa.
+     */
+    private camposComHeranca(nomeBase: string, proprios: CampoEstrutura[]): CampoEstrutura[] {
+        if (['estrutura', 'lista'].includes(nomeBase)) return proprios;
+        const base = this.tipos.resolverPorPrefixo(nomeBase);
+        const camposBase = base ? this.tipos.raiz(base.nome)?.campos : undefined;
+        if (!base || !camposBase || this.tipos.ePorReferencia(base.nome)) return proprios;
+
+        const formato = (campo: CampoEstrutura) => {
+            const tipo = this.tipos.resolverPorPrefixo(campo.tipo ?? campo.nome);
+            return `${tipo ? this.tipos.raiz(tipo.nome)?.nome ?? tipo.nome : campo.tipo ?? campo.nome}×${campo.quantidade ?? 1}`;
+        };
+        const sobreposicao = proprios.length >= camposBase.length &&
+            camposBase.every((campo, posicao) => formato(campo) === formato(proprios[posicao]));
+        if (sobreposicao) return proprios;
+
+        const campos = camposBase.map(campo => proprios.find(proprio => proprio.nome === campo.nome) ?? campo);
+        for (const proprio of proprios) {
+            if (!camposBase.some(campo => campo.nome === proprio.nome)) campos.push(proprio);
+        }
+        return campos;
     }
 
     /**
@@ -800,7 +836,7 @@ export class Interpretador implements VisitanteComumInterface {
             );
         }
 
-        this.tipos.definir({ nome: tipoProprio.nome, base: base.nome, campos: tipoProprio.campos });
+        this.tipos.definir({ nome: tipoProprio.nome, base: base.nome, campos: this.camposComHeranca(base.nome, tipoProprio.campos) });
     }
 
     private async definirGlobal(declaracao: Global): Promise<void> {
@@ -2149,6 +2185,16 @@ export class Interpretador implements VisitanteComumInterface {
             if (declaracao instanceof Axioma || declaracao instanceof Estrutura) {
                 this.registrarTipo(declaracao);
             }
+        }
+
+        // Estruturas derivadas herdam os campos dos seus tipos base, que podem ter sido definidos
+        // depois delas ou também ser derivados: registra de novo até que nada mude.
+        const derivadas = declaracoes.filter((declaracao): declaracao is Estrutura =>
+            declaracao instanceof Estrutura && !['estrutura', 'lista'].includes(declaracao.nomeBase));
+        for (let passada = 0; passada < derivadas.length; passada++) {
+            const antes = derivadas.map(declaracao => this.tipos.obter(declaracao.nome)?.campos?.length);
+            derivadas.forEach(declaracao => this.registrarTipo(declaracao));
+            if (derivadas.every((declaracao, i) => this.tipos.obter(declaracao.nome)?.campos?.length === antes[i])) break;
         }
 
         const escopoExecucao: EscopoExecucao = {
