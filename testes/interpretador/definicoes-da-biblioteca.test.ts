@@ -212,4 +212,70 @@ describe('Definições da biblioteca original', () => {
         ]);
         expect(saidas).toEqual(['destruída']);
     });
+
+    it('Contração no cabeçalho, palavras separadas na chamada: "pelo" e "por o"', async () => {
+        await executar([
+            'Rotina para que se obtenha um número pelo cursor:',
+            '  Escreva "obtido".',
+            'Atribua 1 para um cursor.',
+            'Obtenha 2 por o cursor.',
+        ]);
+        expect(saidas).toEqual(['obtido']);
+    });
+
+    it('Possessivo que é palavra fixa do cabeçalho: "uma caixa dessas formas selecionadas"', async () => {
+        await executar([
+            'Uma caixa é uma estrutura com um número denominado x.',
+            'Rotina para que se obtenha uma caixa dessas formas selecionadas sobre um número:',
+            '  Atribua o número ao x desta caixa.',
+            'Obtenha uma caixa dessas formas selecionadas sobre 4.',
+            'Escreva o x desta caixa.',
+        ]);
+        expect(saidas).toEqual(['4']);
+    });
+
+    it('"com" e "utilizando" correspondem a "usando" do cabeçalho', async () => {
+        await executar([
+            'Rotina para que se decifre um número usando uma senha:',
+            '  Escreva a senha.',
+            'Decifre 1 com "abc".',
+            'Decifre 2 utilizando "def".',
+        ]);
+        expect(saidas).toEqual(['abc', 'def']);
+    });
+
+    it('", ou" entre campos de tipos diferentes deixa os campos separados', async () => {
+        await executar([
+            'Um documento é um número.',
+            'Um código é um número.',
+            'Um item é uma estrutura com',
+            '  Um código, ou',
+            '  Um documento.',
+            'Atribua 1 ao código dum item.',
+            'Atribua 2 ao documento deste item.',
+            'Escreva o código deste item.',
+        ]);
+        expect(saidas).toEqual(['1']);
+    });
+
+    it('"decida se" também inicia uma função', async () => {
+        await executar([
+            'Rotina para que se decida se um número está alto:',
+            '  Se o número for maior do que 10, diga sim.',
+            '  Diga não.',
+            'Se 20 estiver alto, escreva "alto".',
+        ]);
+        expect(saidas).toEqual(['alto']);
+    });
+
+    it('"duma" no cabeçalho é "de uma": a preposição é fixa e o artigo inicia um parâmetro', async () => {
+        await executar([
+            'Uma listagem é uma estrutura com um número denominado x.',
+            'Rotina para que se mostre a raiz duma listagem:',
+            '  Escreva o x desta listagem.',
+            'Atribua 9 ao x duma listagem.',
+            'Mostre a raiz da listagem.',
+        ]);
+        expect(saidas).toEqual(['9']);
+    });
 });

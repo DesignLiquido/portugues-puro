@@ -220,6 +220,8 @@ const formasVerbais: { [forma: string]: string } = Object.fromEntries(Object.ent
 const palavrasEquivalentes: { [palavra: string]: string } = {
     a: 'o', os: 'o', as: 'o',
     desaloque: 'destrua', deallocate: 'destrua',
+    // "Decifre o trecho com o texto" chama "decifre um trecho usando uma palavra-passe".
+    com: 'usando', utilizando: 'usando',
 };
 
 /**
@@ -346,8 +348,9 @@ export class AvaliadorSintatico {
     }
 
     private simboloAtualEPossessivo(): boolean {
+        // Numa chamada, o possessivo pode ser palavra fixa do cabeçalho: "obtenha uma caixa DESSAS formas selecionadas".
         return this.verificarTipoSimboloAtual(tiposDeSimbolos.CONTRAÇÕES) &&
-            possessivos.includes(this.lexemaAtual());
+            possessivos.includes(this.lexemaAtual()) && !this.palavrasDeParada.has(this.lexemaAtual());
     }
 
     private simboloAtualEDenominado(): boolean {
@@ -950,8 +953,9 @@ export class AvaliadorSintatico {
     /**
      * Campos separados por vírgulas e pela conjunção "e":
      * "um X, um Y e uma altura", "um X, um Y, e uma altura".
-     * "ou" separa alternativas que ocupam o mesmo lugar: em "um endereço ou um deslocamento",
-     * o deslocamento fica sob o endereço, a menos que o campo diga sob qual campo fica.
+     * "ou" separa alternativas que ocupam o mesmo lugar: em "um número denominado endereço ou um número
+     * denominado deslocamento", o deslocamento fica sob o endereço, a menos que o campo diga sob qual campo fica.
+     * Alternativas de tipos diferentes ("um código-fonte, ou um documento") ficam em campos separados.
      */
     private camposEstrutura(): CampoEstrutura[] {
         const campos: CampoEstrutura[] = [this.campoEstrutura()];
@@ -960,7 +964,13 @@ export class AvaliadorSintatico {
             let alternativa = false;
             if (this.verificarTipoSimboloAtual(tiposDeSimbolos.VÍRGULA)) {
                 this.avancarEDevolverAnterior();
-                if (this.simboloAtualEConjuncaoSeparadora()) this.avancarEDevolverAnterior();
+                if (this.simboloAtualEConjuncaoSeparadora()) {
+                    this.avancarEDevolverAnterior();
+                } else if (this.lexemaAtual() === 'ou' && this.simboloSeguinte()?.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS) {
+                    // "Um código-fonte, ou um ...": a vírgula antes de "ou" não muda a alternativa.
+                    this.avancarEDevolverAnterior();
+                    alternativa = true;
+                }
             } else if (this.simboloAtualEConjuncaoSeparadora()) {
                 this.avancarEDevolverAnterior();
             } else if (this.lexemaAtual() === 'ou' && this.simboloSeguinte()?.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS) {
@@ -971,7 +981,10 @@ export class AvaliadorSintatico {
             }
 
             const campo = this.campoEstrutura();
-            if (alternativa && campo.sob === undefined) campo.sob = campos[campos.length - 1].nome;
+            const anterior = campos[campos.length - 1];
+            if (alternativa && campo.sob === undefined && (campo.tipo ?? campo.nome) === (anterior.tipo ?? anterior.nome)) {
+                campo.sob = anterior.nome;
+            }
             campos.push(campo);
         }
 
@@ -1307,10 +1320,10 @@ export class AvaliadorSintatico {
         return 0;
     }
 
-    /** Funções começam com "... para que se determine se". */
+    /** Funções começam com "... para que se determine se" ou, na biblioteca original, "... para que se decida se". */
     private cabecalhoEFuncao(indice: number): boolean {
         const tamanho = this.tamanhoInicioCabecalho(indice);
-        return this.lexemaEm(indice + tamanho) === 'determine' && this.lexemaEm(indice + tamanho + 1) === 'se';
+        return ['determine', 'decida'].includes(this.lexemaEm(indice + tamanho)) && this.lexemaEm(indice + tamanho + 1) === 'se';
     }
 
     /**
@@ -1321,7 +1334,7 @@ export class AvaliadorSintatico {
     private cabecalho(rotina: DefinicaoRotina): { cabecalho: Cabecalho, terminador: string } {
         const inicio = this.atual;
         this.atual += this.tamanhoInicioCabecalho(this.atual);
-        if (rotina.eFuncao) this.atual += 2; // "determine se"
+        if (rotina.eFuncao) this.atual += 2; // "determine se" ou "decida se"
 
         const unidades: UnidadeCabecalho[] = [];
         const parametros: ParametroRotina[] = [];
@@ -1335,7 +1348,12 @@ export class AvaliadorSintatico {
             }
 
             const seguinte = this.simboloSeguinte();
-            if (simbolo.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS && seguinte?.tipo === tiposDeSimbolos.IDENTIFICADOR) {
+            // "duma listagem" é "de uma listagem": a preposição é palavra fixa, e o artigo inicia um parâmetro.
+            const partes = contracoes[simbolo.lexema.toLowerCase()];
+            const contracaoIndefinida = simbolo.tipo === tiposDeSimbolos.CONTRAÇÕES && partes !== undefined &&
+                ['um', 'uma', 'uns', 'umas'].includes(partes[1]) && seguinte?.tipo === tiposDeSimbolos.IDENTIFICADOR;
+            if (contracaoIndefinida) unidades.push({ tipo: 'palavra', lexema: partes[0] });
+            if ((simbolo.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS || contracaoIndefinida) && seguinte?.tipo === tiposDeSimbolos.IDENTIFICADOR) {
                 this.avancarEDevolverAnterior();
                 const inicioNome = this.atual;
                 let tipo = this.juntarNome(this.nomeParametro());
@@ -1403,11 +1421,21 @@ export class AvaliadorSintatico {
         // Se o nome começa por um tipo conhecido, o parâmetro termina no tipo:
         // em "uma caixa dentro de uma segunda caixa", os parâmetros são "caixa" e "segunda caixa",
         // e "dentro de" são palavras fixas.
-        // Se o nome termina numa conjunção, ele não leva a outro parâmetro e fica inteiro:
-        // em "umas linhas de texto selecionadas e umas segundas linhas de texto", o parâmetro
-        // é "linhas de texto selecionadas", e não "linhas de texto".
-        if (!terminarNoTipo || this.simboloAtualEConjuncaoSeparadora()) return palavras;
+        // Se o nome termina numa conjunção ou no fim do cabeçalho, ele não leva a outro parâmetro e fica
+        // inteiro: em "umas linhas de texto selecionadas e umas segundas linhas de texto", o parâmetro
+        // é "linhas de texto selecionadas", e não "linhas de texto"; em "usando uma malha quadriculada
+        // de par de números:", é "malha quadriculada de par de números", como o corpo da rotina o chama.
+        if (!terminarNoTipo || this.simboloAtualEConjuncaoSeparadora()) {
+            return palavras;
+        }
         const tamanho = this.tamanhoDoTipoNoInicio(palavras.map(p => p.lexema.toLowerCase()));
+        // No fim do cabeçalho, só fica inteiro um nome cujo resto não seja uma frase: "um arquivo de som
+        // e espere:" e "uma string possui alguma vogal acentuada:" terminam no tipo.
+        const fimDoCabecalho = this.verificarTipoSimboloAtualEUmDe([tiposDeSimbolos.DOIS_PONTOS, tiposDeSimbolos.PONTO_E_VÍRGULA, tiposDeSimbolos.QUALIFICADOR]);
+        const resto = palavras.slice(tamanho).map(p => p.lexema.toLowerCase());
+        if (fimDoCabecalho && !resto.some(palavra => ['e', 'ou'].includes(palavra) || palavra in formasVerbais)) {
+            return palavras;
+        }
         if (tamanho > 0 && tamanho < palavras.length) {
             this.atual -= palavras.length - tamanho;
             return palavras.slice(0, tamanho);
@@ -1691,6 +1719,15 @@ export class AvaliadorSintatico {
                 }
 
                 if (lexema !== '' && normalizarPalavra(lexema) === normalizarPalavra(unidade.lexema)) {
+                    this.avancarEDevolverAnterior();
+                    continue;
+                }
+
+                // O cabeçalho contrai e a chamada não: "obtenha uma caixa PELO cursor" e "Obtenha uma caixa POR O cursor".
+                const partesDoCabecalho = contracoes[unidade.lexema];
+                if (partesDoCabecalho && preposicoesEquivalentes(partesDoCabecalho[0], lexema) &&
+                    normalizarPalavra(this.lexemaEm(this.atual + 1)) === normalizarPalavra(partesDoCabecalho[1])) {
+                    this.avancarEDevolverAnterior();
                     this.avancarEDevolverAnterior();
                     continue;
                 }

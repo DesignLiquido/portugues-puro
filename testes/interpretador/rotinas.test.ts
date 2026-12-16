@@ -408,9 +408,23 @@ describe('Rotinas', () => {
             ]);
         });
 
-        it('Tipos primitivos também delimitam o parâmetro: "um número decimal" -> "número"', () => {
+        it('Tipos primitivos também delimitam o parâmetro: "um número decimal dentro de" -> "número"', () => {
+            const [rotina] = analisar(['Rotina para que se mostre um número decimal dentro de uma string:', '  Retorne.']);
+            expect(rotina.cabecalhos[0].parametros.map((p: any) => p.nome)).toEqual(['número', 'string']);
+        });
+
+        it('No fim do cabeçalho, o nome fica inteiro, como o corpo o chama: "uma cor vívida:"', async () => {
             const [rotina] = analisar(['Rotina para que se mostre um número decimal:', '  Retorne.']);
-            expect(rotina.cabecalhos[0].parametros.map((p: any) => p.nome)).toEqual(['número']);
+            expect(rotina.cabecalhos[0].parametros.map((p: any) => p.nome)).toEqual(['número decimal']);
+
+            const saidas = await executar([
+                'Uma cor é um número.',
+                'Rotina para que se mostre uma cor vívida:',
+                '  Escreva esta cor vívida.',
+                'Mostre 7.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['7']);
         });
 
         it('O tipo conhecido mais longo vence: "uma caixa de texto"', () => {
