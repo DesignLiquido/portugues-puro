@@ -318,7 +318,7 @@ export class Interpretador implements VisitanteComumInterface {
      * - do tipo base para um tipo derivado, o alvo recebe os campos que o valor tem e conserva os demais:
      *   "Atribua a caixa para a caixa arredondada." copia a largura e mantém o raio.
      *
-     * Um campo de tipo incompatível não é copiado.
+     * Um campo de tipo incompatível não é copiado: fica com o que o alvo já tinha.
      */
     private async ajustarAoAlvo(valor: any, alvo: Construto): Promise<any> {
         if (valor === null || typeof valor !== 'object' || Array.isArray(valor)) return valor;
@@ -327,13 +327,11 @@ export class Interpretador implements VisitanteComumInterface {
         if (!tipoDoValor || !tipoDestino || tipoDoValor === tipoDestino) return valor;
         if (!this.tipos.raiz(tipoDestino)?.campos || this.tipos.ePorReferencia(tipoDestino) || this.tipos.ePorReferencia(tipoDoValor)) return valor;
 
-        if (this.tipos.derivaDe(tipoDoValor, tipoDestino)) return this.copiarPorPosicao(valor, tipoDestino);
-        if (this.tipos.derivaDe(tipoDestino, tipoDoValor)) {
-            const atual = await this.valorDoAlvo(alvo);
-            const base = atual !== null && typeof atual === 'object' && atual[TIPO_ESTRUTURA] === tipoDestino ? atual : undefined;
-            return this.copiarPorPosicao(valor, tipoDestino, base);
-        }
-        return valor;
+        if (!this.tipos.derivaDe(tipoDoValor, tipoDestino) && !this.tipos.derivaDe(tipoDestino, tipoDoValor)) return valor;
+
+        const atual = await this.valorDoAlvo(alvo);
+        const base = atual !== null && typeof atual === 'object' && atual[TIPO_ESTRUTURA] === tipoDestino ? atual : undefined;
+        return this.copiarPorPosicao(valor, tipoDestino, base);
     }
 
     /** O valor atual de um conceito ou campo, sem alterá-lo. */
@@ -1337,7 +1335,9 @@ export class Interpretador implements VisitanteComumInterface {
                         declaracao.linha
                     );
                 }
-                convertido = tipoDoValor === tipoDestino ? this.clonarValor(valor) : this.copiarPorPosicao(this.clonarValor(valor), tipoDestino);
+                // Como em "Atribua", os campos que o valor não preenche conservam o que o alvo já tinha.
+                const atual = valorAtual !== null && typeof valorAtual === 'object' && valorAtual[TIPO_ESTRUTURA] === tipoDestino ? valorAtual : undefined;
+                convertido = tipoDoValor === tipoDestino ? this.clonarValor(valor) : this.copiarPorPosicao(this.clonarValor(valor), tipoDestino, atual);
             }
         }
 

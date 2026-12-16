@@ -186,7 +186,7 @@ describe('Converta', () => {
             expect(saidas).toEqual(['{"largura":3,"altura":0}']);
         });
 
-        it('Do tipo base para o tipo derivado, os campos que sobram ficam com o valor inicial', async () => {
+        it('Do tipo base para o tipo derivado, os campos que sobram conservam o que o alvo já tinha, como em "Atribua"', async () => {
             const saidas = await executar([
                 caixa,
                 caixaArredondada,
@@ -197,7 +197,7 @@ describe('Converta', () => {
                 'Escreva a caixa arredondada.',
             ]);
             expect(interpretador.erros).toHaveLength(0);
-            expect(saidas).toEqual(['{"largura":3,"altura":4,"raio":0}']);
+            expect(saidas).toEqual(['{"largura":3,"altura":4,"raio":9}']);
         });
 
         it('Entre tipos derivados de uma mesma estrutura', async () => {
@@ -212,6 +212,20 @@ describe('Converta', () => {
             ]);
             expect(interpretador.erros).toHaveLength(0);
             expect(saidas).toEqual(['{"largura":10,"altura":20}']);
+        });
+
+        it('Entre tipos irmãos, os campos que sobram também são conservados', async () => {
+            const saidas = await executar([
+                'Um par de números é uma estrutura com um número denominado número X e um número denominado número Y.',
+                'Uma localização é um par de números com um número denominado coordenada X e um número denominado coordenada Y.',
+                'Um retângulo é um par de números com um número denominado largura, um número denominado altura e uma string denominada nome.',
+                'Atribua "quadro" para o nome deste retângulo.',
+                'Atribua 10 para a coordenada X desta localização.',
+                'Converta a localização para o retângulo.',
+                'Escreva o retângulo.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"largura":10,"altura":0,"nome":"quadro"}']);
         });
 
         it('Para campos de estruturas, e sem compartilhar o valor com a origem', async () => {

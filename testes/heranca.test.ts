@@ -195,17 +195,18 @@ describe('Tipos base de estruturas', () => {
             expect(saidas).toEqual(['{"número x":10,"número y":20}']);
         });
 
-        it('Um campo de tipo incompatível fica com o valor inicial', async () => {
+        it('Um campo de tipo incompatível não é copiado e fica com o que o alvo já tinha', async () => {
             const saidas = await executar([
                 'Uma ficha é uma estrutura com um número denominado código e um número denominado peso.',
                 'Uma ficha nomeada é uma ficha com uma string denominada nome e um número denominado peso.',
+                'Atribua 5 para o código desta ficha.',
                 'Atribua "abc" para o nome desta ficha nomeada.',
                 'Atribua 7 para o peso desta ficha nomeada.',
                 'Atribua a ficha nomeada para a ficha.',
                 'Escreva a ficha.',
             ]);
             expect(interpretador.erros).toHaveLength(0);
-            expect(saidas).toEqual(['{"código":0,"peso":7}']);
+            expect(saidas).toEqual(['{"código":5,"peso":7}']);
         });
 
         it('Vale também para campos de estruturas e para tipos derivados sem campos próprios', async () => {
