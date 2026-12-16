@@ -252,6 +252,8 @@ describe('Avaliador Sintático', () => {
                 ['o número for menor que 10', 'menor', false],
                 ['o número for maior do que 10', 'maior', false],
                 ['o número for menor ou igual a 10', 'menorOuIgual', false],
+                ['o número for menor do que ou igual a 10', 'menorOuIgual', false],
+                ['o número for maior que ou igual a 10', 'maiorOuIgual', false],
                 ['o número for maior ou igual a 10', 'maiorOuIgual', false],
                 ['o número estiver entre 1 e 10', 'entre', false],
                 ['o número estiver entre o mínimo e o máximo', 'entre', false],

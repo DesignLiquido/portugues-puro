@@ -1,7 +1,7 @@
 import { Lexador } from "../fontes/lexador/lexador";
 import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
 import { Interpretador } from "../fontes/interpretador/interpretador";
-import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova } from "../fontes/declaracoes/listas";
+import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../fontes/declaracoes/listas";
 import { Chamada } from "../fontes/declaracoes/chamada";
 import { Esvazie } from "../fontes/declaracoes/esvazie";
 import { pluraisDoTipo } from "../fontes/interpretador/registro-tipos";
@@ -693,6 +693,140 @@ describe('Listas', () => {
             interpretador = new Interpretador();
             await executar(['Atribua 1 para um número.', 'Classifique o número por valor.']);
             expect(mensagemDeErro()).toMatch(/"número" não é uma lista/);
+        });
+    });
+
+    describe('Subdivida', () => {
+        /** Monta "os elementos" com os valores dados. */
+        const elementos = (...valores: number[]) => [
+            'Um elemento é uma lista com um número denominado valor.',
+            ...valores.flatMap(valor => [
+                'Crie o elemento.',
+                `Atribua ${valor} para o valor deste elemento.`,
+                'Acrescente o elemento aos elementos.',
+            ]),
+        ];
+
+        it.each([
+            ['Subdivida os elementos em uns elementos anteriores e uns elementos posteriores.', 2, false, false],
+            ['Subdivida as listas em as listas anteriores e as listas posteriores sob a lista.', 2, true, false],
+            ['Subdivida a string em um subtexto anterior e um subtexto posterior usando "=".', 2, false, true],
+            ['Subdivida "a,b" em uns conjuntos de texto usando ",".', 1, false, true],
+        ])('"%s"', (frase, partes, comSob, comSeparador) => {
+            const [subdivida] = analisar([frase]);
+            expect(subdivida).toBeInstanceOf(Subdivida);
+            expect(subdivida.alvos).toHaveLength(partes);
+            expect(subdivida.sob !== undefined).toBe(comSob);
+            expect(subdivida.separador !== undefined).toBe(comSeparador);
+        });
+
+        it('Divide uma lista ao meio; a lista original fica vazia', async () => {
+            const saidas = await executar([
+                ...elementos(1, 2, 3, 4, 5),
+                'Subdivida os elementos em uns elementos baixos e uns elementos altos.',
+                'Escreva os elementos baixos.',
+                'Escreva os elementos altos.',
+                'Escreva os elementos.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['[{"valor":1},{"valor":2}]', '[{"valor":3},{"valor":4},{"valor":5}]', '[]']);
+        });
+
+        it('Com "sob", a segunda parte começa no item; sem o item, tudo vai para a primeira', async () => {
+            const saidas = await executar([
+                ...elementos(1, 2, 3, 4),
+                'Subdivida os elementos em uns elementos baixos e uns elementos altos sob o último elemento destes elementos.',
+                'Escreva os elementos baixos.',
+                'Escreva os elementos altos.',
+                'Esvazie o elemento.',
+                'Subdivida os elementos baixos em os elementos baixos e os elementos altos sob o elemento.',
+                'Escreva os elementos baixos.',
+                'Escreva os elementos altos.',
+                'Se o elemento anterior deste primeiro elemento destes elementos baixos for inexistente, escreva "ligada".',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual([
+                '[{"valor":1},{"valor":2},{"valor":3}]', '[{"valor":4}]',
+                '[{"valor":1},{"valor":2},{"valor":3}]', '[]',
+                'ligada',
+            ]);
+        });
+
+        it('Ordenação por intercalação escrita na linguagem, como no Explorador de Arquivos original', async () => {
+            const saidas = await executar([
+                'Rotina para que se ordene uns elementos:',
+                '  Se o primeiro elemento destes elementos for o último elemento destes elementos, retorne.',
+                '  Subdivida os elementos em uns elementos anteriores e uns elementos posteriores.',
+                '  Ordene os elementos anteriores.',
+                '  Ordene os elementos posteriores.',
+                '  Itere.',
+                '    Atribua o primeiro elemento destes elementos anteriores para um elemento anterior.',
+                '    Atribua o primeiro elemento destes elementos posteriores para um elemento posterior.',
+                '    Se o elemento anterior for inexistente,',
+                '      Insira os elementos posteriores aos elementos após o último elemento destes elementos;',
+                '      Retorne.',
+                '    Se o elemento posterior for inexistente,',
+                '      Insira os elementos anteriores aos elementos após o último elemento destes elementos;',
+                '      Retorne.',
+                '    Se o valor deste elemento anterior for menor do que ou igual ao valor deste elemento posterior,',
+                '      Remova o elemento anterior desde os elementos anteriores;',
+                '      Acrescente o elemento anterior aos elementos;',
+                '      Reitere.',
+                '    Remova o elemento posterior desde os elementos posteriores.',
+                '    Acrescente o elemento posterior aos elementos.',
+                '  Reitere.',
+                ...elementos(5, 3, 8, 1, 9, 2, 7),
+                'Ordene os elementos.',
+                'Escreva os elementos.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['[{"valor":1},{"valor":2},{"valor":3},{"valor":5},{"valor":7},{"valor":8},{"valor":9}]']);
+        });
+
+        it('Divide um texto em duas partes pelo separador', async () => {
+            const saidas = await executar([
+                'Atribua "nome=Ana=Lima" para uma string.',
+                'Subdivida a string em um subtexto anterior e um subtexto posterior usando "=".',
+                'Escreva o subtexto anterior junto com "|" junto com o subtexto posterior.',
+                'Subdivida "sem separador" em o subtexto anterior e o subtexto posterior usando "=".',
+                'Escreva o subtexto anterior junto com "|" junto com o subtexto posterior.',
+                'Subdivida o subtexto anterior em o subtexto anterior e o subtexto posterior usando " ".',
+                'Escreva o subtexto anterior junto com "|" junto com o subtexto posterior.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['nome|Ana=Lima', 'sem separador|', 'sem|separador']);
+        });
+
+        it('Divide um texto em uma lista de partes', async () => {
+            const saidas = await executar([
+                'Um conjunto de texto é uma lista com uma string.',
+                'Subdivida "a,b,,c," em uns conjuntos de texto usando ",".',
+                'Escreva os conjuntos de texto.',
+                'Subdivida "x;y" em os conjuntos de texto usando ";".',
+                'Escreva os conjuntos de texto.',
+                'Subdivida "" em os conjuntos de texto usando ";".',
+                'Escreva os conjuntos de texto.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual([
+                '[{"string":"a"},{"string":"b"},{"string":""},{"string":"c"},{"string":""}]',
+                '[{"string":"x"},{"string":"y"}]',
+                '[]',
+            ]);
+        });
+
+        it.each([
+            ['Subdivida os elementos em uns elementos anteriores.', /Uma lista é subdividida em duas/],
+            ['Subdivida os elementos em os elementos e os elementos.', /As duas partes precisam ser listas diferentes/],
+            ['Subdivida os elementos em uns elementos baixos e uns elementos altos usando ",".', /"usando" só pode ser usado ao subdividir textos/],
+            ['Subdivida os elementos em uns elementos baixos e umas tarefas.', /"tarefas" não é uma lista de itens do tipo "elemento"/],
+            ['Subdivida os elementos em uns elementos baixos e uns elementos altos sob um outro elemento.', /"outro elemento" não está em "elementos"/],
+            ['Subdivida "a=b" em um subtexto anterior e um subtexto posterior.', /Diga qual separador usar/],
+            ['Subdivida "a=b" em um subtexto anterior e um subtexto posterior usando "".', /O separador não pode ser vazio/],
+            ['Subdivida "a=b" em um subtexto anterior e um subtexto posterior sob o elemento.', /"sob" só pode ser usado ao subdividir listas/],
+        ])('Erro: "%s"', async (frase, erro) => {
+            await executar([...elementos(1, 2), 'Uma tarefa é uma lista.', frase]);
+            expect(mensagemDeErro()).toMatch(erro);
         });
     });
 

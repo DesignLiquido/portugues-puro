@@ -16,7 +16,7 @@ import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
 import { Esvazie } from "../declaracoes/esvazie";
 import { Estrutura } from "../declaracoes/estrutura";
-import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova } from "../declaracoes/listas";
+import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../declaracoes/listas";
 import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
 import { DefinicaoRotina } from "../declaracoes/rotina";
 import { Se } from "../declaracoes/se";
@@ -397,6 +397,81 @@ export class Interpretador implements VisitanteComumInterface {
             `ou monte um item novo com "Crie".`,
             linha
         );
+    }
+
+    async visitarDeclaracaoSubdivida(declaracao: Subdivida): Promise<any> {
+        const origem = await this.avaliar(declaracao.origem);
+        const erro = (mensagem: string) => new ErroEmTempoDeExecucao(undefined, mensagem, declaracao.linha);
+
+        if (typeof origem === 'string') {
+            if (declaracao.sob) throw erro(`"sob" só pode ser usado ao subdividir listas. Para textos, use "usando" e um separador.`);
+            if (!declaracao.separador) {
+                throw erro(`Diga qual separador usar ao subdividir "${this.descrever(declaracao.origem)}", como em "usando ",".".`);
+            }
+            const separador = this.exigirTexto(await this.avaliar(declaracao.separador), declaracao.separador);
+            if (separador === '') throw erro(`O separador não pode ser vazio.`);
+
+            if (declaracao.alvos.length === 2) {
+                const posicao = origem.indexOf(separador);
+                const [anterior, posterior] = posicao < 0
+                    ? [origem, '']
+                    : [origem.slice(0, posicao), origem.slice(posicao + separador.length)];
+                await this.atribuirAoAlvo(declaracao.alvos[0], anterior, declaracao.linha);
+                await this.atribuirAoAlvo(declaracao.alvos[1], posterior, declaracao.linha);
+                return null;
+            }
+
+            // "Subdivida a string em uns conjuntos de texto usando ",".": um item por parte.
+            const lista = await this.avaliar(declaracao.alvos[0]);
+            const item = this.exigirLista(lista, declaracao.alvos[0], 'subdivida');
+            const campo = this.campoUnico(item, declaracao.linha);
+            this.esvaziarLista(lista);
+            for (const parte of origem === '' ? [] : origem.split(separador)) {
+                const novo = this.tipos.valorPadrao(item);
+                novo[campo] = parte;
+                this.ligar(lista, item, novo, lista[`último ${item}`], undefined);
+            }
+            return null;
+        }
+
+        const item = this.exigirLista(origem, declaracao.origem, 'subdivida');
+        if (declaracao.separador) throw erro(`"usando" só pode ser usado ao subdividir textos. Para listas, use "sob" e um item.`);
+        if (declaracao.alvos.length !== 2) {
+            throw erro(`Uma lista é subdividida em duas, como em "em uns ${this.descrever(declaracao.origem)} anteriores e uns ${this.descrever(declaracao.origem)} posteriores".`);
+        }
+
+        const partes = await Promise.all(declaracao.alvos.map(alvo => this.avaliar(alvo)));
+        partes.forEach((parte, indice) => {
+            if (this.exigirLista(parte, declaracao.alvos[indice], 'subdivida') !== item) {
+                throw erro(`"${this.descrever(declaracao.alvos[indice])}" não é uma lista de itens do tipo "${item}".`);
+            }
+        });
+        if (partes[0] === partes[1]) throw erro(`As duas partes precisam ser listas diferentes.`);
+
+        const itens: any[] = [];
+        for (let atual = origem[`primeiro ${item}`]; atual; atual = atual[`próximo ${item}`]) itens.push(atual);
+
+        let divisao = Math.floor(itens.length / 2);
+        if (declaracao.sob) {
+            const referencia = await this.avaliar(declaracao.sob);
+            if (referencia === undefined || referencia === null) {
+                divisao = itens.length; // Como no original: sem o item, tudo vai para a primeira parte.
+            } else {
+                this.exigirItem(referencia, declaracao.sob, item, 'subdivida');
+                divisao = itens.indexOf(referencia);
+                if (referencia[LISTA_DONA] !== origem || divisao < 0) {
+                    throw erro(`"${this.descrever(declaracao.sob)}" não está em "${this.descrever(declaracao.origem)}".`);
+                }
+            }
+        }
+
+        // As partes perdem os itens que tinham; a origem, que pode ser uma das partes, também.
+        [origem, ...partes].forEach(lista => this.esvaziarLista(lista));
+        itens.forEach((atual, indice) => {
+            const destino = indice < divisao ? partes[0] : partes[1];
+            this.ligar(destino, item, atual, destino[`último ${item}`], undefined);
+        });
+        return null;
     }
 
     async visitarDeclaracaoClassifique(declaracao: Classifique): Promise<any> {

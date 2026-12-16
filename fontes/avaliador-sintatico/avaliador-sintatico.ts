@@ -23,7 +23,7 @@ import { ErroAvaliadorSintatico } from "./erro-avaliador-sintatico";
 
 import tiposDeSimbolos from "../tipos-de-simbolos";
 import { distintivos, pluraisDoTipo } from "../interpretador/registro-tipos";
-import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova } from "../declaracoes/listas";
+import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../declaracoes/listas";
 import { Esvazie } from "../declaracoes/esvazie";
 
 /**
@@ -752,6 +752,13 @@ export class AvaliadorSintatico {
 
                 if (this.lexemaAtual() === 'do') this.avancarEDevolverAnterior();
                 this.consumirLexema('que', `Esperado "do que" após "${lexema}".`);
+                // "menor do que ou igual a", como na biblioteca original.
+                if (this.lexemaAtual() === 'ou') {
+                    this.avancarEDevolverAnterior();
+                    this.consumir(tiposDeSimbolos.IGUAL, `Esperado "igual" após "${lexema} do que ou".`);
+                    operador = lexema === 'menor' ? 'menorOuIgual' : 'maiorOuIgual';
+                    return new Condicao(linha, esquerda, operador, negada, this.valorAposPreposicao());
+                }
                 operador = lexema === 'menor' ? 'menor' : 'maior';
                 return new Condicao(linha, esquerda, operador, negada, this.valorCondicao());
             case 'igual':
@@ -1281,6 +1288,42 @@ export class AvaliadorSintatico {
         return new Classifique(verbo.linha, lista, campo, decrescente);
     }
 
+    /**
+     * Subdivida <origem> em <alvo> [e <alvo>] [sob <item>] [usando <separador>].
+     */
+    private declaracaoSubdivida(): Subdivida {
+        const verbo = this.avancarEDevolverAnterior();
+        const exemplo = `Ex.: "Subdivida os vértices em uns vértices anteriores e uns vértices posteriores." ` +
+            `ou "Subdivida a string em um subtexto anterior e um subtexto posterior usando ",".".`;
+        const origem = this.expressao(`Esperado o que subdividir após "${verbo.lexema}". ${exemplo}`);
+
+        if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.PREPOSIÇÕES) || this.lexemaAtual() !== 'em') {
+            throw this.erro(this.simboloAtual(), `Esperado "em" e as partes após o que subdividir. ${exemplo}`);
+        }
+        this.avancarEDevolverAnterior();
+
+        const alvos = [this.referencia(`Esperada a parte após "em". ${exemplo}`, true)];
+        if (this.simboloAtualEConjuncaoSeparadora()) {
+            this.avancarEDevolverAnterior();
+            alvos.push(this.referencia(`Esperada a segunda parte após "e". ${exemplo}`, true));
+        }
+
+        let sob: Construto | undefined;
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.PREPOSIÇÕES) && this.lexemaAtual() === 'sob') {
+            this.avancarEDevolverAnterior();
+            sob = this.expressao(`Esperado o item que inicia a segunda parte após "sob".`);
+        }
+
+        let separador: Construto | undefined;
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.INFORMAÇÕES_COMPLEMENTARES) && this.lexemaAtual() === 'usando') {
+            this.avancarEDevolverAnterior();
+            separador = this.expressao(`Esperado o separador após "usando", como em "usando ","".`);
+        }
+
+        this.consumirFimDeDeclaracao();
+        return new Subdivida(verbo.linha, origem, alvos, sob, separador);
+    }
+
     /** Obtenha <referência> desde <referência> [(regressivamente)]. */
     private declaracaoObtenha(): Obtenha {
         const verbo = this.avancarEDevolverAnterior();
@@ -1428,7 +1471,7 @@ export class AvaliadorSintatico {
      * O comando é guardado para ser executado se nenhuma rotina aceitar os tipos dos argumentos.
      */
     private alternativaNativa(inicio: number, verbo: string): Declaracao | undefined {
-        if (!['crie', 'acrescente', 'remova', 'insira', 'esvazie', 'obtenha', 'classifique', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
+        if (!['crie', 'acrescente', 'remova', 'insira', 'esvazie', 'obtenha', 'classifique', 'subdivida', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
             return undefined;
         }
 
@@ -1478,6 +1521,7 @@ export class AvaliadorSintatico {
                 if (verbo === 'esvazie') return this.declaracaoEsvazie();
                 if (verbo === 'obtenha') return this.declaracaoObtenha();
                 if (verbo === 'classifique') return this.declaracaoClassifique();
+                if (verbo === 'subdivida') return this.declaracaoSubdivida();
                 throw this.erro(
                     this.simbolos[this.atual],
                     `Declaração não reconhecida iniciada por "${this.simbolos[this.atual].lexema}": ` +

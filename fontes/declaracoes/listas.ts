@@ -144,3 +144,40 @@ export class Classifique extends Declaracao {
         return await visitante.visitarDeclaracaoClassifique(this);
     }
 }
+
+/**
+ * Divide uma lista encadeada ou um texto em partes.
+ *
+ * - "Subdivida os elementos em uns elementos anteriores e uns elementos posteriores."
+ *   passa a primeira metade dos itens para a primeira lista e o restante para a segunda;
+ *   com "sob o elemento", a segunda lista começa nesse item. A lista original fica vazia.
+ * - "Subdivida a string em um subtexto anterior e um subtexto posterior usando ",".":
+ *   o texto antes e depois da primeira ocorrência do separador. Sem o separador,
+ *   o texto inteiro vai para a primeira parte.
+ * - "Subdivida a string em uns conjuntos de texto usando ",".": um item para cada parte
+ *   do texto, em uma lista cujos itens têm um único campo.
+ */
+export class Subdivida extends Declaracao {
+    origem: Construto;
+    alvos: (ReferenciaContexto | AcessoPossessivo)[];
+    sob?: Construto;
+    separador?: Construto;
+
+    constructor(
+        linha: number,
+        origem: Construto,
+        alvos: (ReferenciaContexto | AcessoPossessivo)[],
+        sob?: Construto,
+        separador?: Construto
+    ) {
+        super(linha);
+        this.origem = origem;
+        this.alvos = alvos;
+        this.sob = sob;
+        this.separador = separador;
+    }
+
+    async aceitar(visitante: VisitanteComumInterface): Promise<any> {
+        return await visitante.visitarDeclaracaoSubdivida(this);
+    }
+}
