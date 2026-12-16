@@ -11,6 +11,7 @@ import { Chamada } from "../declaracoes/chamada";
 import { Itere, Pare, Reitere, Retorne } from "../declaracoes/controle-fluxo";
 import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
+import { Esvazie } from "../declaracoes/esvazie";
 import { Estrutura } from "../declaracoes/estrutura";
 import { Acrescente, Crie, Insira, Remova } from "../declaracoes/listas";
 import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
@@ -29,6 +30,7 @@ export interface VisitanteComumInterface {
     visitarDeclaracaoCrie(declaracao: Crie): Promise<any>;
     visitarDeclaracaoDiga(declaracao: Diga): Promise<any>;
     visitarDeclaracaoEscreva(declaracao: Escreva): Promise<any>;
+    visitarDeclaracaoEsvazie(declaracao: Esvazie): Promise<any>;
     visitarDeclaracaoEstrutura(declaracao: Estrutura): Promise<any>;
     visitarDeclaracaoOperacaoAritmetica(declaracao: OperacaoAritmetica): Promise<any>;
     visitarDeclaracaoInsira(declaracao: Insira): Promise<any>;

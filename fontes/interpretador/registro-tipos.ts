@@ -289,6 +289,11 @@ export class RegistroTipos {
         return new Set((raiz?.campos ?? []).filter(c => c.referencia).map(c => c.nome));
     }
 
+    /** Valor inicial de um campo de estrutura: inexistente em referências, uma lista em quantidades. */
+    valorPadraoDoCampo(campo: CampoEstrutura): any {
+        return this.valorPadraoCampo(campo, 0);
+    }
+
     private valorPadraoCampo(campo: CampoEstrutura, profundidade: number): any {
         // Referências começam inexistentes. Por isso uma estrutura pode
         // referenciar a si mesma: "um próximo nó (referência)".

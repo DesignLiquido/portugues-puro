@@ -3,6 +3,7 @@ import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sint
 import { Interpretador } from "../fontes/interpretador/interpretador";
 import { Acrescente, Crie, Insira, Remova } from "../fontes/declaracoes/listas";
 import { Chamada } from "../fontes/declaracoes/chamada";
+import { Esvazie } from "../fontes/declaracoes/esvazie";
 import { pluraisDoTipo } from "../fontes/interpretador/registro-tipos";
 
 describe('Listas', () => {
@@ -372,6 +373,100 @@ describe('Listas', () => {
         it('Uma lista não pode ser inserida em si mesma', async () => {
             await executar([...abas, 'Insira as abas às abas antes da aba.']);
             expect(mensagemDeErro()).toBe('Uma lista não pode ser inserida em si mesma.');
+        });
+    });
+
+    describe('Esvazie', () => {
+        it('Análise', () => {
+            const [esvazie] = analisar(['Esvazie a lista de formas deste documento.']);
+            expect(esvazie).toBeInstanceOf(Esvazie);
+            expect(esvazie.alvo.campo).toBe('lista de formas');
+        });
+
+        it('Um item passa a ser inexistente, sem sair da lista', async () => {
+            const saidas = await executar([
+                ...tarefas,
+                'Esvazie a tarefa.',
+                'Se a tarefa for inexistente, escreva "inexistente".',
+                'Esvazie a tarefa.',
+                'Se a tarefa for inexistente, escreva "continua inexistente".',
+                'Escreva o título desta última tarefa destas tarefas.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['inexistente', 'continua inexistente', 'passar']);
+        });
+
+        it('Uma lista perde todos os itens, que podem ser usados em outras listas', async () => {
+            const saidas = await executar([
+                ...tarefas,
+                'Atribua as tarefas para umas tarefas da semana.',
+                'Atribua a primeira tarefa destas tarefas para uma tarefa guardada.',
+                'Esvazie as tarefas.',
+                'Escreva as tarefas.',
+                'Escreva as tarefas da semana.',
+                'Se as tarefas estiverem vazias, escreva "vazia".',
+                'Se a próxima tarefa desta tarefa guardada for inexistente, escreva "desligada".',
+                'Acrescente a tarefa guardada às outras tarefas.',
+                'Escreva as outras tarefas.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['[]', '[]', 'vazia', 'desligada', '[{"título":"lavar","prioridade":2}]']);
+        });
+
+        it('Os demais valores voltam ao valor inicial do seu tipo', async () => {
+            const saidas = await executar([
+                'Um vértice é uma lista com um número denominado x.',
+                'Um nome é uma string.',
+                'Um polígono é uma estrutura com uns vértices, um vértice denominado centro, um nome e 3 números denominados medidas.',
+                'Atribua 5 para um número.',
+                'Esvazie o número.',
+                'Atribua "Ana" para o nome.',
+                'Esvazie o nome.',
+                'Atribua sim para um sinalizador.',
+                'Esvazie o sinalizador.',
+                'Escreva o número.',
+                'Se o nome estiver vazio, escreva "nome vazio".',
+                'Se o sinalizador estiver inativo, escreva "inativo".',
+                'Atribua "P" para o nome deste polígono.',
+                'Atribua 2 para o x deste centro deste polígono.',
+                'Acrescente o vértice aos vértices deste polígono.',
+                'Esvazie o nome deste polígono.',
+                'Esvazie o centro deste polígono.',
+                'Esvazie as medidas deste polígono.',
+                'Escreva o polígono.',
+                'Esvazie os vértices deste polígono.',
+                'Escreva o polígono.',
+                'Atribua "Q" para o nome deste polígono.',
+                'Esvazie o polígono.',
+                'Escreva o polígono.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual([
+                '0', 'nome vazio', 'inativo',
+                '{"vértices":[{"x":0}],"centro":null,"nome":"","medidas":[0,0,0]}',
+                '{"vértices":[],"centro":null,"nome":"","medidas":[0,0,0]}',
+                '{"vértices":[],"centro":{"x":0},"nome":"","medidas":[0,0,0]}',
+            ]);
+        });
+
+        it('Campos de referência passam a ser inexistentes', async () => {
+            const saidas = await executar([
+                'Um nó é uma estrutura com um número denominado valor e um próximo nó (referência).',
+                'Atribua o nó ao próximo nó deste segundo nó.',
+                'Esvazie o próximo nó deste segundo nó.',
+                'Se o próximo nó deste segundo nó for inexistente, escreva "inexistente".',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['inexistente']);
+        });
+
+        it('Os campos que encadeiam uma lista não podem ser esvaziados diretamente', async () => {
+            await executar([...tarefas, 'Esvazie a próxima tarefa desta primeira tarefa destas tarefas.']);
+            expect(mensagemDeErro()).toMatch(/"próxima tarefa" encadeia uma lista e não pode ser esvaziado diretamente/);
+
+            interpretador.erros = [];
+            await executar([...tarefas, 'Esvazie a primeira tarefa destas tarefas.']);
+            expect(mensagemDeErro()).toMatch(/"primeira tarefa" encadeia uma lista/);
         });
     });
 

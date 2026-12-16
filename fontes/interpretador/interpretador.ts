@@ -13,6 +13,7 @@ import { Itere, Pare, Reitere, Retorne } from "../declaracoes/controle-fluxo";
 import { Declaracao } from "../declaracoes/declaracao";
 import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
+import { Esvazie } from "../declaracoes/esvazie";
 import { Estrutura } from "../declaracoes/estrutura";
 import { Acrescente, Crie, Insira, Remova } from "../declaracoes/listas";
 import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
@@ -381,6 +382,78 @@ export class Interpretador implements VisitanteComumInterface {
             `ou monte um item novo com "Crie".`,
             linha
         );
+    }
+
+    async visitarDeclaracaoEsvazie(declaracao: Esvazie): Promise<any> {
+        const alvo = declaracao.alvo;
+
+        if (alvo instanceof AcessoPossessivo) {
+            const dono = await this.avaliarDonoDoCampo(alvo);
+            const chave = this.chaveCampo(dono, alvo.campo);
+            const tipoDono = dono[TIPO_ESTRUTURA];
+
+            // Os campos que encadeiam uma lista só mudam por Acrescente, Insira e Remova;
+            // alterá-los diretamente deixaria a lista inconsistente.
+            if (this.tipos.camposDeEncadeamento(tipoDono).has(chave) || this.tipos.itemDaLista(tipoDono)) {
+                throw new ErroEmTempoDeExecucao(
+                    undefined,
+                    `"${alvo.campo}" encadeia uma lista e não pode ser esvaziado diretamente. ` +
+                    `Use "Remova" para retirar um item, ou esvazie a lista inteira, como em "Esvazie os vértices."`,
+                    declaracao.linha
+                );
+            }
+
+            const valor = dono[chave];
+            if (this.esvaziarLista(valor)) return null;
+
+            const campo = this.tipos.campo(tipoDono, chave);
+            const tipoCampo = campo ? this.tipos.resolverPorPrefixo(campo.tipo ?? campo.nome)?.nome : undefined;
+            dono[chave] = campo && !this.eItemDeLista(tipoCampo) && !this.eItemDeLista(valor?.[TIPO_ESTRUTURA])
+                ? this.tipos.valorPadraoDoCampo(campo)
+                : this.valorVazio(valor, tipoCampo);
+            return null;
+        }
+
+        const conceito = this.resolverConceito(alvo);
+        if (this.esvaziarLista(conceito.valor)) return null;
+        conceito.valor = this.valorVazio(conceito.valor, conceito.tipo);
+        return null;
+    }
+
+    private eItemDeLista(nomeTipo: string | undefined): boolean {
+        return !!nomeTipo && this.tipos.derivaDe(nomeTipo, 'lista');
+    }
+
+    /**
+     * Retira todos os itens de uma lista encadeada, que continua sendo a mesma lista.
+     * @returns Se o valor era uma lista encadeada.
+     */
+    private esvaziarLista(valor: any): boolean {
+        const item = valor !== null && typeof valor === 'object' ? this.tipos.itemDaLista(valor[TIPO_ESTRUTURA]) : undefined;
+        if (!item) return false;
+
+        for (let atual = valor[`primeiro ${item}`]; atual; atual = valor[`primeiro ${item}`]) {
+            this.desligar(valor, item, atual);
+        }
+        return true;
+    }
+
+    /**
+     * O valor de um conceito esvaziado: inexistente para itens de lista,
+     * ou o valor inicial do seu tipo.
+     */
+    private valorVazio(valor: any, tipo: string | undefined): any {
+        const tipoDoValor = valor !== null && typeof valor === 'object' ? valor[TIPO_ESTRUTURA] : undefined;
+        const nomeTipo = tipoDoValor ?? tipo;
+        if (this.eItemDeLista(nomeTipo)) return undefined; // Itens de lista são referências.
+        if (nomeTipo) return this.tipos.valorPadrao(nomeTipo);
+
+        switch (typeof valor) {
+            case 'number': return 0;
+            case 'string': return '';
+            case 'boolean': return false;
+            default: return undefined;
+        }
     }
 
     async visitarDeclaracaoCrie(declaracao: Crie): Promise<any> {

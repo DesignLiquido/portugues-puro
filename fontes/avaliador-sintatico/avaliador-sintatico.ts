@@ -24,6 +24,7 @@ import { ErroAvaliadorSintatico } from "./erro-avaliador-sintatico";
 import tiposDeSimbolos from "../tipos-de-simbolos";
 import { distintivos, pluraisDoTipo } from "../interpretador/registro-tipos";
 import { Acrescente, Crie, Insira, Remova } from "../declaracoes/listas";
+import { Esvazie } from "../declaracoes/esvazie";
 
 /**
  * Contrações que indicam posse: "a largura DESTA caixa".
@@ -1243,6 +1244,14 @@ export class AvaliadorSintatico {
         return lexemas.join(' ');
     }
 
+    /** Esvazie <referência>. */
+    private declaracaoEsvazie(): Esvazie {
+        const verbo = this.avancarEDevolverAnterior();
+        const alvo = this.referencia(`Esperado o que esvaziar após "${verbo.lexema}", como em "Esvazie o elemento."`);
+        this.consumirFimDeDeclaracao();
+        return new Esvazie(verbo.linha, alvo);
+    }
+
     /** Crie <referência>. */
     private declaracaoCrie(): Crie {
         const verbo = this.avancarEDevolverAnterior();
@@ -1358,7 +1367,7 @@ export class AvaliadorSintatico {
      * O comando é guardado para ser executado se nenhuma rotina aceitar os tipos dos argumentos.
      */
     private alternativaNativa(inicio: number, verbo: string): Declaracao | undefined {
-        if (!['crie', 'acrescente', 'remova', 'insira', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
+        if (!['crie', 'acrescente', 'remova', 'insira', 'esvazie', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
             return undefined;
         }
 
@@ -1405,6 +1414,7 @@ export class AvaliadorSintatico {
                 if (verbo === 'acrescente') return this.declaracaoAcrescente();
                 if (verbo === 'remova') return this.declaracaoRemova();
                 if (verbo === 'insira') return this.declaracaoInsira();
+                if (verbo === 'esvazie') return this.declaracaoEsvazie();
                 throw this.erro(
                     this.simbolos[this.atual],
                     `Declaração não reconhecida iniciada por "${this.simbolos[this.atual].lexema}": ` +
