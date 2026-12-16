@@ -22,6 +22,7 @@ import { Substitua } from "../declaracoes/substitua";
 import { Apare } from "../declaracoes/apare";
 import { RemovaAspas } from "../declaracoes/remova-aspas";
 import { Cite } from "../declaracoes/cite";
+import { Global } from "../declaracoes/global";
 import { caracteresNomeados } from "./caracteres-nomeados";
 import { Limpe } from "../declaracoes/limpe";
 import { Destrua } from "../declaracoes/destrua";
@@ -681,6 +682,71 @@ export class Interpretador implements VisitanteComumInterface {
 
         await this.atribuirAoAlvo(declaracao.alvo, convertido, declaracao.linha);
         return null;
+    }
+
+    async visitarDeclaracaoGlobal(declaracao: Global): Promise<any> {
+        return null; // Já definida antes da execução, em "interpretar".
+    }
+
+    private async definirGlobal(declaracao: Global): Promise<void> {
+        const erro = (mensagem: string) => new ErroEmTempoDeExecucao(undefined, mensagem, declaracao.linha);
+        const valor = declaracao.valor ? await this.avaliar(declaracao.valor) : undefined;
+
+        let tipo: string;
+        if (declaracao.tipo) {
+            const tipoDeclarado = this.tipos.resolverPorPrefixo(declaracao.tipo);
+            if (!tipoDeclarado) {
+                throw erro(`O tipo "${declaracao.tipo}" da variável global "${declaracao.nome}" não foi definido. Defina o tipo, como em "Uma tecla é um número."`);
+            }
+            tipo = tipoDeclarado.nome;
+        } else {
+            tipo = typeof valor === 'number' ? 'número' : typeof valor === 'boolean' ? 'sinalizador' : 'string';
+            if (!['number', 'boolean', 'string'].includes(typeof valor)) {
+                throw erro(`O valor da variável global "${declaracao.nome}" precisa ser um número, um texto, "sim" ou "não".`);
+            }
+        }
+
+        this.pilhaEscoposExecucao.pilha[0].contexto[declaracao.nome] = {
+            nome: declaracao.nome,
+            tipo,
+            valor: declaracao.valor ? this.valorDeGlobal(declaracao, tipo, valor, erro) : this.tipos.valorPadrao(tipo),
+        };
+    }
+
+    /** Confere o valor inicial de uma variável global com o seu tipo, como "um sinalizador igual a 1". */
+    private valorDeGlobal(declaracao: Global, tipo: string, valor: any, erro: (mensagem: string) => ErroEmTempoDeExecucao): any {
+        const raiz = this.tipos.raiz(tipo)?.nome ?? tipo;
+        const descricao = `da variável global "${declaracao.nome}", que é ${tipo === raiz ? `do tipo "${tipo}"` : `um "${tipo}" (${raiz})`}`;
+        switch (raiz) {
+            case 'número':
+            case 'byte':
+                if (typeof valor === 'number') return valor;
+                throw erro(`${this.descreverValorDeGlobal(valor)} não pode ser o valor ${descricao}. Use um número.`);
+            case 'string':
+            case 'texto':
+                if (typeof valor === 'string') return valor;
+                throw erro(`${this.descreverValorDeGlobal(valor)} não pode ser o valor ${descricao}. Use um texto entre aspas.`);
+            case 'caractere':
+                // Como na biblioteca original, um código também serve: "A próxima letra é uma letra igual a 65."
+                if (typeof valor === 'string' && valor.length === 1) return valor;
+                if (typeof valor === 'number' && Number.isInteger(valor) && valor >= 0 && valor <= 255) {
+                    return new TextDecoder('windows-1252').decode(Uint8Array.of(valor));
+                }
+                throw erro(`${this.descreverValorDeGlobal(valor)} não pode ser o valor ${descricao}. Use um caractere entre aspas ou um código de 0 a 255.`);
+            case 'sinalizador':
+                // Na biblioteca original, 1 é ativo e 0 é inativo.
+                if (typeof valor === 'boolean') return valor;
+                if (valor === 0 || valor === 1) return valor === 1;
+                throw erro(`${this.descreverValorDeGlobal(valor)} não pode ser o valor ${descricao}. Use "sim", "não", 1 ou 0.`);
+            default:
+                throw erro(`Só variáveis globais de tipos simples (números, textos, caracteres e sinalizadores) podem ter um valor inicial, e "${tipo}" não é um deles.`);
+        }
+    }
+
+    private descreverValorDeGlobal(valor: any): string {
+        if (typeof valor === 'string') return `O texto "${valor}"`;
+        if (typeof valor === 'boolean') return `"${valor ? 'sim' : 'não'}"`;
+        return `O valor ${valor}`;
     }
 
     async visitarDeclaracaoCite(declaracao: Cite): Promise<any> {
@@ -1907,6 +1973,12 @@ export class Interpretador implements VisitanteComumInterface {
         this.pilhaEscoposExecucao.empilhar(escopoExecucao);
 
         try {
+            // Como no compilador original, as variáveis globais existem antes da execução,
+            // na ordem em que foram declaradas.
+            for (const declaracao of declaracoes) {
+                if (declaracao instanceof Global) await this.definirGlobal(declaracao);
+            }
+
             const retornoOuErro = await this.executarUltimoEscopo();
             if (retornoOuErro instanceof ErroEmTempoDeExecucao) {
                 this.erros.push(retornoOuErro);

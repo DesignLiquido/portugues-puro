@@ -31,6 +31,7 @@ import { Substitua } from "../declaracoes/substitua";
 import { Apare } from "../declaracoes/apare";
 import { RemovaAspas } from "../declaracoes/remova-aspas";
 import { Cite } from "../declaracoes/cite";
+import { Global } from "../declaracoes/global";
 import { Limpe } from "../declaracoes/limpe";
 import { Destrua } from "../declaracoes/destrua";
 import { Permute } from "../declaracoes/permute";
@@ -192,6 +193,8 @@ export class AvaliadorSintatico {
     atual: number;
     /** O tipo do símbolo que encerrou a última declaração: PONTO ou PONTO_E_VÍRGULA. */
     private ultimoTerminador: string | undefined;
+    /** Os nomes das variáveis globais já declaradas, que não podem ser declaradas de novo. */
+    private globaisDeclaradas = new Map<string, number>();
     /** Cabeçalhos de todas as rotinas do programa, coletados antes da análise. */
     private cabecalhos: Cabecalho[] = [];
     /** Rotinas pelo índice do símbolo em que começam. */
@@ -646,6 +649,64 @@ export class AvaliadorSintatico {
         this.consumir(tiposDeSimbolos.PONTO, `Esperado um símbolo do grupo 'PONTO' após "${nomeBase}".`);
 
         return new Axioma(simboloInicial.linha, this.juntarNome(nome), nomeBase);
+    }
+
+    /**
+     * O|A|Os|As <nome> é|são|está um|uma <tipo> [igual a|para <valor>].
+     * O|A|Os|As <nome> é|são|está <valor>.
+     */
+    private declaracaoGlobal(): Global {
+        const artigo = this.avancarEDevolverAnterior();
+        const nome = this.juntarNome(this.nomeCompostoObrigatorio(`Esperado o nome da variável global após "${artigo.lexema}".`));
+        const exemplo = `como em "O número pi é um número igual a 3.14159." ou "O servidor padrão é "localhost"."`;
+        if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.VERBOS) || !['é', 'são', 'está', 'estão'].includes(this.lexemaAtual())) {
+            throw this.erro(this.simboloAtual(), `Esperado "é" após "${nome}" para declarar uma variável global, ${exemplo}`);
+        }
+        this.avancarEDevolverAnterior();
+
+        const declaradaNaLinha = this.globaisDeclaradas.get(nome);
+        if (declaradaNaLinha !== undefined) {
+            throw this.erro(artigo, `A variável global "${nome}" já foi declarada na linha ${declaradaNaLinha}.`);
+        }
+        this.globaisDeclaradas.set(nome, artigo.linha);
+
+        let tipo: string | undefined;
+        let valor: Construto | undefined;
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.ARTIGOS_INDEFINIDOS)) {
+            this.avancarEDevolverAnterior();
+            if (this.verificarTipoSimboloAtual(tiposDeSimbolos.ESTRUTURA)) {
+                this.avancarEDevolverAnterior();
+                tipo = 'estrutura';
+            } else {
+                tipo = this.juntarNome(this.nomeCompostoObrigatorio(`Esperado o tipo da variável global "${nome}".`));
+            }
+            if (this.simboloAtualECom()) {
+                throw this.erro(this.simboloAtual(), `Variáveis globais com campos próprios ainda não são aceitas. Declare uma estrutura e use-a como tipo.`);
+            }
+            if (this.verificarTipoSimboloAtual(tiposDeSimbolos.IGUAL)) {
+                this.avancarEDevolverAnterior();
+                if (!['a', 'para'].includes(this.lexemaAtual())) {
+                    throw this.erro(this.simboloAtual(), `Esperado "igual a" e o valor da variável global "${nome}", ${exemplo}`);
+                }
+                this.avancarEDevolverAnterior();
+                valor = this.valorDeGlobal(nome, exemplo);
+            }
+        } else {
+            valor = this.valorDeGlobal(nome, exemplo);
+        }
+
+        this.consumir(tiposDeSimbolos.PONTO, `Esperado ponto final após a declaração da variável global "${nome}".`);
+        return new Global(artigo.linha, nome, tipo, valor);
+    }
+
+    /** O valor de uma variável global, incluindo frações como "1414213562/1000000000" e "-1/4". */
+    private valorDeGlobal(nome: string, exemplo: string): Construto {
+        const valor = this.expressao(`Esperado o valor da variável global "${nome}", ${exemplo}`);
+        if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.BARRA)) return valor;
+
+        const barra = this.avancarEDevolverAnterior();
+        const denominador = this.expressao(`Esperado o denominador após "/" no valor da variável global "${nome}".`);
+        return new Binario(barra.linha, valor, 'dividido por', denominador);
     }
 
     /**
@@ -1918,6 +1979,8 @@ export class AvaliadorSintatico {
                 return this.declaracaoConverta();
             case tiposDeSimbolos.ESCREVA:
                 return this.declaracaoEscreva();
+            case tiposDeSimbolos.ARTIGOS_DEFINIDOS:
+                return this.declaracaoGlobal();
             case tiposDeSimbolos.ARTIGOS_INDEFINIDOS:
                 return this.declaracaoDefinicaoTipo();
             case tiposDeSimbolos.SE:
@@ -1981,6 +2044,7 @@ export class AvaliadorSintatico {
         this.simbolos = simbolos || [];
         this.rotinaAtual = null;
         this.palavrasDeParada = new Set();
+        this.globaisDeclaradas = new Map();
         let declaracoes: Declaracao[] = [];
 
         this.coletarTipos();
