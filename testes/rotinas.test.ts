@@ -180,6 +180,24 @@ describe('Rotinas', () => {
     });
 
     describe('Execução', () => {
+        it('Um nome com artigo indefinido em uma rotina é da rotina, mesmo que o programa tenha um igual', async () => {
+            const saidas = await executar([
+                'Rotina para que se conte:',
+                '  Atribua 0 para um total.',
+                '  Adicione 1 ao total.',
+                '  Escreva o total.',
+                '  Adicione 1 ao contador.',
+                'Atribua 10 para um total.',
+                'Atribua 0 para um contador.',
+                'Conte.',
+                'Conte.',
+                'Escreva o total.',
+                'Escreva o contador.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['1', '1', '10', '2']);
+        });
+
         it('Rotina da biblioteca padrão original, sem alterações', async () => {
             const saidas = await executar([
                 'Rotina para que se delimite um número para um segundo número e um terceiro número:',

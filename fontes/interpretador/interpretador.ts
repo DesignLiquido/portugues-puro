@@ -1,3 +1,4 @@
+import tiposDeSimbolos from "../tipos-de-simbolos";
 import { AcessoPossessivo } from "../construtos/acesso-possessivo";
 import { Binario } from "../construtos/binario";
 import { ChamadaDecisor } from "../construtos/chamada-decisor";
@@ -15,7 +16,7 @@ import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
 import { Esvazie } from "../declaracoes/esvazie";
 import { Estrutura } from "../declaracoes/estrutura";
-import { Acrescente, Crie, Insira, Remova } from "../declaracoes/listas";
+import { Acrescente, Crie, Insira, Obtenha, Remova } from "../declaracoes/listas";
 import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
 import { DefinicaoRotina } from "../declaracoes/rotina";
 import { Se } from "../declaracoes/se";
@@ -134,7 +135,7 @@ export class Interpretador implements VisitanteComumInterface {
      * ("o número" -> 0, "a caixa" -> uma caixa com campos iniciais).
      */
     private resolverConceito(referencia: ReferenciaContexto): Conceito {
-        const existente = this.pilhaEscoposExecucao.obterConceitoEmContexto(referencia.nome);
+        const existente = this.procurarConceito(referencia);
         if (existente) return existente;
 
         const tipo = this.tipos.resolverPorPrefixo(referencia.tipoDeclarado ?? referencia.nome);
@@ -146,6 +147,20 @@ export class Interpretador implements VisitanteComumInterface {
 
         this.pilhaEscoposExecucao.topoDaPilha().contexto[referencia.nome] = conceito;
         return conceito;
+    }
+
+    /**
+     * Procura um conceito já existente. Dentro de uma rotina, um nome introduzido por
+     * artigo indefinido ("Obtenha UMA forma desde as formas.") é um conceito da própria
+     * rotina, mesmo que o programa tenha outro conceito com o mesmo nome.
+     */
+    private procurarConceito(referencia: ReferenciaContexto): Conceito | undefined {
+        const topo = this.pilhaEscoposExecucao.topoDaPilha();
+        if (topo.tipo === 'funcao' && referencia.referenciaConceito?.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS) {
+            return Object.prototype.hasOwnProperty.call(topo.contexto, referencia.nome) ? topo.contexto[referencia.nome] : undefined;
+        }
+
+        return this.pilhaEscoposExecucao.obterConceitoEmContexto(referencia.nome);
     }
 
     private nomeParaMensagem(expressao: ReferenciaContexto | AcessoPossessivo): string {
@@ -382,6 +397,31 @@ export class Interpretador implements VisitanteComumInterface {
             `ou monte um item novo com "Crie".`,
             linha
         );
+    }
+
+    async visitarDeclaracaoObtenha(declaracao: Obtenha): Promise<any> {
+        const origem = await this.avaliar(declaracao.origem);
+
+        // "Obtenha um caractere desde a string.": retira um caractere do texto.
+        if (typeof origem === 'string') {
+            const caractere = declaracao.regressivamente ? origem.slice(-1) : origem.slice(0, 1);
+            const resto = declaracao.regressivamente ? origem.slice(0, -1) : origem.slice(1);
+            await this.atribuirAoAlvo(declaracao.origem, resto, declaracao.linha);
+            await this.atribuirAoAlvo(declaracao.alvo, caractere, declaracao.linha);
+            return null;
+        }
+
+        const item = this.exigirLista(origem, declaracao.origem, 'obtenha');
+        const atual = await this.avaliar(declaracao.alvo);
+        if (atual !== undefined && atual !== null) this.exigirItem(atual, declaracao.alvo, item, 'obtenha');
+
+        const [inicio, seguinte] = declaracao.regressivamente
+            ? [`último ${item}`, `${item} anterior`]
+            : [`primeiro ${item}`, `próximo ${item}`];
+        // Um item que não está nesta lista (inexistente, recém-criado ou de outra lista) começa pelo início.
+        const proximo = atual?.[LISTA_DONA] === origem ? atual[seguinte] : origem[inicio];
+        await this.atribuirAoAlvo(declaracao.alvo, proximo, declaracao.linha);
+        return null;
     }
 
     async visitarDeclaracaoEsvazie(declaracao: Esvazie): Promise<any> {
@@ -675,7 +715,7 @@ export class Interpretador implements VisitanteComumInterface {
      */
     private async valorParaVerificacao(argumento: Construto): Promise<any> {
         if (argumento instanceof ReferenciaContexto) {
-            const existente = this.pilhaEscoposExecucao.obterConceitoEmContexto(argumento.nome);
+            const existente = this.procurarConceito(argumento);
             if (existente) return existente.valor;
 
             const tipo = this.tipos.resolverPorPrefixo(argumento.tipoDeclarado ?? argumento.nome);

@@ -23,7 +23,7 @@ import { ErroAvaliadorSintatico } from "./erro-avaliador-sintatico";
 
 import tiposDeSimbolos from "../tipos-de-simbolos";
 import { distintivos, pluraisDoTipo } from "../interpretador/registro-tipos";
-import { Acrescente, Crie, Insira, Remova } from "../declaracoes/listas";
+import { Acrescente, Crie, Insira, Obtenha, Remova } from "../declaracoes/listas";
 import { Esvazie } from "../declaracoes/esvazie";
 
 /**
@@ -1244,6 +1244,30 @@ export class AvaliadorSintatico {
         return lexemas.join(' ');
     }
 
+    /** Obtenha <referência> desde <referência> [(regressivamente)]. */
+    private declaracaoObtenha(): Obtenha {
+        const verbo = this.avancarEDevolverAnterior();
+        const alvo = this.referencia(`Esperado o que obter após "${verbo.lexema}", como em "Obtenha um vértice desde os vértices."`);
+        if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.INFORMAÇÕES_COMPLEMENTARES) || this.lexemaAtual() !== 'desde') {
+            throw this.erro(
+                this.simboloAtual(),
+                `Esperado "desde" após "${this.juntarNome(alvo instanceof ReferenciaContexto ? alvo.simbolosNome : alvo.simbolosCampo)}" em "${verbo.lexema}". ` +
+                `Ex.: "Obtenha um vértice desde os vértices." Para outros usos de "${verbo.lexema}", crie uma rotina.`
+            );
+        }
+        this.avancarEDevolverAnterior();
+        const origem = this.referencia(`Esperada a lista ou o texto após "desde", como em "desde os vértices".`);
+
+        let regressivamente = false;
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.QUALIFICADOR) && this.simboloAtual().literal === 'regressivamente') {
+            this.avancarEDevolverAnterior();
+            regressivamente = true;
+        }
+
+        this.consumirFimDeDeclaracao();
+        return new Obtenha(verbo.linha, alvo, origem, regressivamente);
+    }
+
     /** Esvazie <referência>. */
     private declaracaoEsvazie(): Esvazie {
         const verbo = this.avancarEDevolverAnterior();
@@ -1367,7 +1391,7 @@ export class AvaliadorSintatico {
      * O comando é guardado para ser executado se nenhuma rotina aceitar os tipos dos argumentos.
      */
     private alternativaNativa(inicio: number, verbo: string): Declaracao | undefined {
-        if (!['crie', 'acrescente', 'remova', 'insira', 'esvazie', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
+        if (!['crie', 'acrescente', 'remova', 'insira', 'esvazie', 'obtenha', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
             return undefined;
         }
 
@@ -1415,6 +1439,7 @@ export class AvaliadorSintatico {
                 if (verbo === 'remova') return this.declaracaoRemova();
                 if (verbo === 'insira') return this.declaracaoInsira();
                 if (verbo === 'esvazie') return this.declaracaoEsvazie();
+                if (verbo === 'obtenha') return this.declaracaoObtenha();
                 throw this.erro(
                     this.simbolos[this.atual],
                     `Declaração não reconhecida iniciada por "${this.simbolos[this.atual].lexema}": ` +

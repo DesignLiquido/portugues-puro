@@ -1,7 +1,7 @@
 import { Lexador } from "../fontes/lexador/lexador";
 import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
 import { Interpretador } from "../fontes/interpretador/interpretador";
-import { Acrescente, Crie, Insira, Remova } from "../fontes/declaracoes/listas";
+import { Acrescente, Crie, Insira, Obtenha, Remova } from "../fontes/declaracoes/listas";
 import { Chamada } from "../fontes/declaracoes/chamada";
 import { Esvazie } from "../fontes/declaracoes/esvazie";
 import { pluraisDoTipo } from "../fontes/interpretador/registro-tipos";
@@ -467,6 +467,104 @@ describe('Listas', () => {
             interpretador.erros = [];
             await executar([...tarefas, 'Esvazie a primeira tarefa destas tarefas.']);
             expect(mensagemDeErro()).toMatch(/"primeira tarefa" encadeia uma lista/);
+        });
+    });
+
+    describe('Obtenha', () => {
+        it.each([
+            ['Obtenha uma forma desde as formas desta página.', false],
+            ['Obtenha a forma desde as formas (regressivamente).', true],
+        ])('"%s"', (frase, regressivamente) => {
+            const [obtenha] = analisar([frase]);
+            expect(obtenha).toBeInstanceOf(Obtenha);
+            expect(obtenha.alvo.nome).toBe('forma');
+            expect(obtenha.regressivamente).toBe(regressivamente);
+        });
+
+        it('"Obtenha" exige "desde"', () => {
+            expect(() => analisar(['Obtenha uma forma para as formas.'])).toThrow(/Esperado "desde"/);
+        });
+
+        it('Percorre a lista do primeiro ao último item e depois fica inexistente', async () => {
+            const saidas = await executar([
+                ...tarefas,
+                'Esvazie a tarefa.',
+                'Itere.',
+                '  Obtenha a tarefa desde as tarefas.',
+                '  Se a tarefa for inexistente, pare.',
+                '  Escreva o título desta tarefa.',
+                'Reitere.',
+                'Obtenha a tarefa desde as tarefas.',
+                'Escreva o título desta tarefa.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['lavar', 'secar', 'passar', 'lavar']);
+        });
+
+        it('Em rotinas, com o item local introduzido por artigo indefinido', async () => {
+            const saidas = await executar([
+                ...tarefas,
+                'Rotina para que se liste umas tarefas:',
+                '  Itere.',
+                '    Obtenha uma tarefa desde as tarefas.',
+                '    Se a tarefa for inexistente, retorne.',
+                '    Escreva o título desta tarefa.',
+                '  Reitere.',
+                'Rotina para que se liste umas tarefas (regressivamente):',
+                '  Itere.',
+                '    Obtenha uma tarefa desde as tarefas (regressivamente).',
+                '    Se a tarefa for inexistente, retorne.',
+                '    Escreva o título desta tarefa.',
+                '  Reitere.',
+                'Liste as tarefas.',
+                'Liste as tarefas (regressivamente).',
+                'Escreva o título desta tarefa.', // A tarefa do programa não foi alterada pelas rotinas.
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['lavar', 'secar', 'passar', 'passar', 'secar', 'lavar', 'passar']);
+        });
+
+        it('Um item de outra lista começa pelo início; uma lista vazia dá um item inexistente', async () => {
+            const saidas = await executar([
+                ...tarefas,
+                'Obtenha a tarefa desde as tarefas.', // "passar" é o último item: não há seguinte.
+                'Se a tarefa for inexistente, escreva "fim".',
+                'Acrescente a nova tarefa às outras tarefas.',
+                'Obtenha a nova tarefa desde as tarefas.',
+                'Escreva o título desta nova tarefa.',
+                'Obtenha a nova tarefa desde as tarefas vazias.',
+                'Se a nova tarefa for inexistente, escreva "vazia".',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['fim', 'lavar', 'vazia']);
+        });
+
+        it('Retira caracteres de um texto', async () => {
+            const saidas = await executar([
+                'Atribua "olá" para uma string.',
+                'Itere.',
+                '  Se a string estiver vazia, pare.',
+                '  Obtenha um caractere desde a string.',
+                '  Escreva o caractere.',
+                'Reitere.',
+                'Atribua "xyz" para a string.',
+                'Obtenha o caractere desde a string (regressivamente).',
+                'Escreva o caractere junto com "/" junto com a string.',
+                'Atribua "" para a string.',
+                'Obtenha o caractere desde a string.',
+                'Se o caractere estiver vazio, escreva "vazio".',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['o', 'l', 'á', 'z/xy', 'vazio']);
+        });
+
+        it('Exige uma lista ou um texto, e um item do tipo da lista', async () => {
+            await executar(['Atribua 1 para um número.', 'Obtenha um item desde o número.']);
+            expect(mensagemDeErro()).toMatch(/"número" não é uma lista, então não pode ser usado em "obtenha"/);
+
+            interpretador.erros = [];
+            await executar([...tarefas, 'Atribua 1 para um número.', 'Obtenha o número desde as tarefas.']);
+            expect(mensagemDeErro()).toMatch(/"número" não é do tipo "tarefa"/);
         });
     });
 

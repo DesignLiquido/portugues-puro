@@ -83,3 +83,38 @@ export class Insira extends Declaracao {
         return await visitante.visitarDeclaracaoInsira(this);
     }
 }
+
+/**
+ * Avança um item pela lista, como um cursor: "Obtenha um vértice desde os vértices."
+ *
+ * Se o item não estiver na lista, ele passa a ser o primeiro item; se estiver,
+ * passa a ser o seguinte. Depois do último item, ou se a lista estiver vazia, ele
+ * passa a ser inexistente. Com "(regressivamente)", a lista é percorrida do último
+ * item ao primeiro. Assim, a lista é percorrida com:
+ *
+ *     Itere.
+ *       Obtenha um vértice desde os vértices.
+ *       Se o vértice for inexistente, pare.
+ *       ...
+ *     Reitere.
+ *
+ * Com um texto, "Obtenha um caractere desde a string." retira o primeiro caractere
+ * do texto (ou o último, regressivamente). Se o texto estiver vazio, o caractere
+ * obtido também é vazio.
+ */
+export class Obtenha extends Declaracao {
+    alvo: ReferenciaContexto | AcessoPossessivo;
+    origem: ReferenciaContexto | AcessoPossessivo;
+    regressivamente: boolean;
+
+    constructor(linha: number, alvo: ReferenciaContexto | AcessoPossessivo, origem: ReferenciaContexto | AcessoPossessivo, regressivamente: boolean) {
+        super(linha);
+        this.alvo = alvo;
+        this.origem = origem;
+        this.regressivamente = regressivamente;
+    }
+
+    async aceitar(visitante: VisitanteComumInterface): Promise<any> {
+        return await visitante.visitarDeclaracaoObtenha(this);
+    }
+}
