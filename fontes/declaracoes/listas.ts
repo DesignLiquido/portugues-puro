@@ -118,3 +118,29 @@ export class Obtenha extends Declaracao {
         return await visitante.visitarDeclaracaoObtenha(this);
     }
 }
+
+/**
+ * Ordena os itens de uma lista encadeada pelo valor de um campo:
+ * "Classifique as tarefas por prioridade.", "Classifique os elementos pelo nome (decrescentemente)."
+ *
+ * Números são comparados pelo valor; textos, em ordem alfabética, sem distinguir
+ * maiúsculas de minúsculas nem letras acentuadas. A ordenação é estável:
+ * itens com valores iguais mantêm a ordem em que estavam.
+ */
+export class Classifique extends Declaracao {
+    lista: ReferenciaContexto | AcessoPossessivo;
+    /** O campo dos itens que define a ordem. Quando ausente, os itens precisam ter um único campo. */
+    campo?: string;
+    decrescente: boolean;
+
+    constructor(linha: number, lista: ReferenciaContexto | AcessoPossessivo, campo: string | undefined, decrescente: boolean) {
+        super(linha);
+        this.lista = lista;
+        this.campo = campo;
+        this.decrescente = decrescente;
+    }
+
+    async aceitar(visitante: VisitanteComumInterface): Promise<any> {
+        return await visitante.visitarDeclaracaoClassifique(this);
+    }
+}

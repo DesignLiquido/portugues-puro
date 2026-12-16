@@ -16,7 +16,7 @@ import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
 import { Esvazie } from "../declaracoes/esvazie";
 import { Estrutura } from "../declaracoes/estrutura";
-import { Acrescente, Crie, Insira, Obtenha, Remova } from "../declaracoes/listas";
+import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova } from "../declaracoes/listas";
 import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
 import { DefinicaoRotina } from "../declaracoes/rotina";
 import { Se } from "../declaracoes/se";
@@ -395,6 +395,66 @@ export class Interpretador implements VisitanteComumInterface {
             undefined,
             `"${descricao}" já está em uma lista. Remova-o antes com "Remova", ` +
             `ou monte um item novo com "Crie".`,
+            linha
+        );
+    }
+
+    async visitarDeclaracaoClassifique(declaracao: Classifique): Promise<any> {
+        const lista = await this.avaliar(declaracao.lista);
+        const item = this.exigirLista(lista, declaracao.lista, 'classifique');
+
+        const itens: any[] = [];
+        for (let atual = lista[`primeiro ${item}`]; atual; atual = atual[`próximo ${item}`]) itens.push(atual);
+        if (itens.length < 2) return null;
+
+        const campo = declaracao.campo ?? this.campoUnico(item, declaracao.linha);
+        const chave = this.chaveCampo(itens[0], campo);
+        const valores = new Map<any, any>();
+        for (const atual of itens) {
+            if (!Object.prototype.hasOwnProperty.call(atual, chave)) {
+                throw new ErroEmTempoDeExecucao(undefined, `Os itens de "${this.descrever(declaracao.lista)}" não possuem o campo "${campo}".`, declaracao.linha);
+            }
+            valores.set(atual, atual[chave]);
+        }
+
+        const tipos = new Set([...valores.values()].map(valor => typeof valor));
+        if (tipos.size !== 1 || !(tipos.has('number') || tipos.has('string'))) {
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `Não é possível classificar "${this.descrever(declaracao.lista)}" por "${campo}": ` +
+                `os valores desse campo precisam ser todos números ou todos textos.`,
+                declaracao.linha
+            );
+        }
+
+        const ordemAlfabetica = new Intl.Collator('pt', { sensitivity: 'base', numeric: true });
+        const comparar = tipos.has('number')
+            ? (a: any, b: any) => valores.get(a) - valores.get(b)
+            : (a: any, b: any) => ordemAlfabetica.compare(valores.get(a), valores.get(b));
+        itens.sort(declaracao.decrescente ? (a, b) => comparar(b, a) : comparar); // Array.sort é estável.
+
+        // Religa os mesmos itens na nova ordem.
+        itens.forEach((atual, indice) => {
+            atual[`${item} anterior`] = itens[indice - 1];
+            atual[`próximo ${item}`] = itens[indice + 1];
+        });
+        lista[`primeiro ${item}`] = itens[0];
+        lista[`último ${item}`] = itens[itens.length - 1];
+        return null;
+    }
+
+    /**
+     * O campo que ordena uma lista quando "Classifique" não diz qual:
+     * o único campo dos itens, além dos que os encadeiam.
+     */
+    private campoUnico(item: string, linha: number): string {
+        const encadeamento = this.tipos.camposDeEncadeamento(item);
+        const campos = (this.tipos.raiz(item)?.campos ?? []).filter(c => !encadeamento.has(c.nome));
+        if (campos.length === 1) return campos[0].nome;
+
+        throw new ErroEmTempoDeExecucao(
+            undefined,
+            `Diga por qual campo classificar os itens do tipo "${item}", como em "por ${campos[0]?.nome ?? 'nome'}".`,
             linha
         );
     }

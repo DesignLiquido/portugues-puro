@@ -1,7 +1,7 @@
 import { Lexador } from "../fontes/lexador/lexador";
 import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
 import { Interpretador } from "../fontes/interpretador/interpretador";
-import { Acrescente, Crie, Insira, Obtenha, Remova } from "../fontes/declaracoes/listas";
+import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova } from "../fontes/declaracoes/listas";
 import { Chamada } from "../fontes/declaracoes/chamada";
 import { Esvazie } from "../fontes/declaracoes/esvazie";
 import { pluraisDoTipo } from "../fontes/interpretador/registro-tipos";
@@ -565,6 +565,134 @@ describe('Listas', () => {
             interpretador.erros = [];
             await executar([...tarefas, 'Atribua 1 para um número.', 'Obtenha o número desde as tarefas.']);
             expect(mensagemDeErro()).toMatch(/"número" não é do tipo "tarefa"/);
+        });
+    });
+
+    describe('Classifique', () => {
+        /** Lista os títulos das tarefas, em ordem. */
+        const titulos = 'Escreva as tarefas.';
+
+        it.each([
+            ['Classifique as tarefas por prioridade.', 'prioridade', false],
+            ['Classifique as tarefas pela prioridade (decrescentemente).', 'prioridade', true],
+            ['Classifique os elementos desta listagem pelo nome do arquivo (regressivamente).', 'nome do arquivo', true],
+            ['Classifique as tarefas por o título (crescentemente).', 'título', false],
+            ['Classifique os blocos.', undefined, false],
+        ])('"%s"', (frase, campo, decrescente) => {
+            const [classifique] = analisar([frase]);
+            expect(classifique).toBeInstanceOf(Classifique);
+            expect(classifique.campo).toBe(campo);
+            expect(classifique.decrescente).toBe(decrescente);
+        });
+
+        it('Qualificadores desconhecidos são rejeitados', () => {
+            expect(() => analisar(['Classifique as tarefas por título (horizontalmente).'])).toThrow(/Qualificador desconhecido/);
+        });
+
+        it('Por números, de forma estável, em ordem crescente e decrescente', async () => {
+            const saidas = await executar([
+                ...tarefas,
+                'Classifique as tarefas por prioridade.',
+                titulos,
+                'Classifique as tarefas pela prioridade (decrescentemente).',
+                titulos,
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual([
+                '[{"título":"secar","prioridade":0},{"título":"lavar","prioridade":2},{"título":"passar","prioridade":5}]',
+                '[{"título":"passar","prioridade":5},{"título":"lavar","prioridade":2},{"título":"secar","prioridade":0}]',
+            ]);
+        });
+
+        it('Itens com valores iguais mantêm a ordem em que estavam', async () => {
+            const saidas = await executar([
+                'Uma tarefa é uma lista com uma string denominada título e um número denominado prioridade.',
+                ...['a:1', 'b:0', 'c:1', 'd:0'].flatMap(par => {
+                    const [titulo, prioridade] = par.split(':');
+                    return [
+                        'Crie a tarefa.',
+                        `Atribua "${titulo}" para o título desta tarefa.`,
+                        `Atribua ${prioridade} para a prioridade desta tarefa.`,
+                        'Acrescente a tarefa às tarefas.',
+                    ];
+                }),
+                'Classifique as tarefas por prioridade.',
+                'Obtenha uma tarefa lida desde as tarefas.',
+                'Itere.',
+                '  Se a tarefa lida for inexistente, pare.',
+                '  Escreva o título desta tarefa lida.',
+                '  Obtenha a tarefa lida desde as tarefas.',
+                'Reitere.',
+                'Classifique as tarefas por prioridade (decrescentemente).',
+                'Escreva o título desta primeira tarefa destas tarefas.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['b', 'd', 'a', 'c', 'a']);
+        });
+
+        it('Por textos, em ordem alfabética, sem distinguir maiúsculas nem acentos, com números em ordem natural', async () => {
+            const saidas = await executar([
+                'Um nome é uma lista.',
+                'Uma palavra é uma lista com uma string denominada texto.',
+                ...['banana', 'Ábaco', 'item 10', 'abacate', 'item 9'].flatMap(texto => [
+                    'Crie a palavra.',
+                    `Atribua "${texto}" para o texto desta palavra.`,
+                    'Acrescente a palavra às palavras.',
+                ]),
+                'Classifique as palavras.', // Um único campo: não é preciso dizer qual.
+                'Escreva as palavras.',
+                'Escreva o texto desta palavra anterior desta última palavra destas palavras.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual([
+                '[{"texto":"abacate"},{"texto":"Ábaco"},{"texto":"banana"},{"texto":"item 9"},{"texto":"item 10"}]',
+                'item 9',
+            ]);
+        });
+
+        it('Listas vazias ou com um item não mudam', async () => {
+            const saidas = await executar([
+                'Uma tarefa é uma lista com um número denominado prioridade.',
+                'Classifique as tarefas por prioridade.',
+                'Acrescente a tarefa às tarefas.',
+                'Classifique as tarefas por prioridade.',
+                titulos,
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['[{"prioridade":0}]']);
+        });
+
+        it('Uma rotina de mesmo nome tem precedência quando os tipos correspondem', async () => {
+            const saidas = await executar([
+                ...tarefas,
+                'Rotina para que se classifique umas tarefas por prioridade:',
+                '  Escreva "rotina".',
+                'Classifique as tarefas por prioridade.',
+                'Classifique as tarefas por título.',
+                titulos,
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual([
+                'rotina',
+                '[{"título":"lavar","prioridade":2},{"título":"passar","prioridade":5},{"título":"secar","prioridade":0}]',
+            ]);
+        });
+
+        it('Erros', async () => {
+            await executar([...tarefas, 'Classifique as tarefas.']);
+            expect(mensagemDeErro()).toMatch(/Diga por qual campo classificar os itens do tipo "tarefa", como em "por título"/);
+
+            interpretador = new Interpretador();
+            await executar([...tarefas, 'Classifique as tarefas por cor.']);
+            expect(mensagemDeErro()).toBe('Os itens de "tarefas" não possuem o campo "cor".');
+
+            interpretador = new Interpretador();
+            await executar(['Um nó é uma lista com um próximo item (referência).', 'Acrescente o nó aos nós.', 'Crie o nó.', 'Acrescente o nó aos nós.', 'Classifique os nós.']);
+            expect(mensagemDeErro()).toMatch(/os valores desse campo precisam ser todos números ou todos textos/);
+
+            interpretador = new Interpretador();
+            await executar(['Atribua 1 para um número.', 'Classifique o número por valor.']);
+            expect(mensagemDeErro()).toMatch(/"número" não é uma lista/);
         });
     });
 

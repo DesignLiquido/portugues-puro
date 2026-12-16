@@ -13,7 +13,7 @@ import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
 import { Esvazie } from "../declaracoes/esvazie";
 import { Estrutura } from "../declaracoes/estrutura";
-import { Acrescente, Crie, Insira, Obtenha, Remova } from "../declaracoes/listas";
+import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova } from "../declaracoes/listas";
 import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
 import { DefinicaoRotina } from "../declaracoes/rotina";
 import { Se } from "../declaracoes/se";
@@ -27,6 +27,7 @@ export interface VisitanteComumInterface {
     visitarDeclaracaoAtribua(declaracao: Atribua): Promise<any>;
     visitarDeclaracaoAxioma(declaracao: Axioma): Promise<any>;
     visitarDeclaracaoChamada(declaracao: Chamada): Promise<any>;
+    visitarDeclaracaoClassifique(declaracao: Classifique): Promise<any>;
     visitarDeclaracaoCrie(declaracao: Crie): Promise<any>;
     visitarDeclaracaoDiga(declaracao: Diga): Promise<any>;
     visitarDeclaracaoEscreva(declaracao: Escreva): Promise<any>;

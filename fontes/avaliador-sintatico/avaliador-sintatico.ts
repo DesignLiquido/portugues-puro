@@ -23,7 +23,7 @@ import { ErroAvaliadorSintatico } from "./erro-avaliador-sintatico";
 
 import tiposDeSimbolos from "../tipos-de-simbolos";
 import { distintivos, pluraisDoTipo } from "../interpretador/registro-tipos";
-import { Acrescente, Crie, Insira, Obtenha, Remova } from "../declaracoes/listas";
+import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova } from "../declaracoes/listas";
 import { Esvazie } from "../declaracoes/esvazie";
 
 /**
@@ -1244,6 +1244,43 @@ export class AvaliadorSintatico {
         return lexemas.join(' ');
     }
 
+    /**
+     * Classifique <lista> [por|pelo|pela <campo>] [(crescentemente)|(decrescentemente)|(regressivamente)].
+     */
+    private declaracaoClassifique(): Classifique {
+        const verbo = this.avancarEDevolverAnterior();
+        const lista = this.referencia(`Esperada a lista após "${verbo.lexema}", como em "Classifique as tarefas por prioridade."`);
+
+        let campo: string | undefined;
+        const mensagemCampo = `Esperado o nome de um campo dos itens, como em "por prioridade" ou "pelo nome".`;
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.PREPOSIÇÕES) && this.lexemaAtual() === 'por') {
+            this.avancarEDevolverAnterior();
+            if (this.verificarTipoSimboloAtual(tiposDeSimbolos.ARTIGOS_DEFINIDOS)) this.avancarEDevolverAnterior();
+            campo = this.juntarNome(this.nomeCompostoObrigatorio(mensagemCampo));
+        } else if (this.verificarTipoSimboloAtual(tiposDeSimbolos.CONTRAÇÕES) && ['pelo', 'pela', 'pelos', 'pelas'].includes(this.lexemaAtual())) {
+            this.avancarEDevolverAnterior();
+            campo = this.juntarNome(this.nomeCompostoObrigatorio(mensagemCampo));
+        }
+
+        let decrescente = false;
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.QUALIFICADOR)) {
+            const qualificador = this.simboloAtual().literal;
+            if (['decrescentemente', 'regressivamente'].includes(qualificador)) {
+                decrescente = true;
+            } else if (!['crescentemente', 'progressivamente'].includes(qualificador)) {
+                throw this.erro(
+                    this.simboloAtual(),
+                    `Qualificador desconhecido em "${verbo.lexema}": ${this.simboloAtual().lexema}. ` +
+                    `Use (crescentemente) ou (decrescentemente), ou crie uma rotina com esse qualificador.`
+                );
+            }
+            this.avancarEDevolverAnterior();
+        }
+
+        this.consumirFimDeDeclaracao();
+        return new Classifique(verbo.linha, lista, campo, decrescente);
+    }
+
     /** Obtenha <referência> desde <referência> [(regressivamente)]. */
     private declaracaoObtenha(): Obtenha {
         const verbo = this.avancarEDevolverAnterior();
@@ -1391,7 +1428,7 @@ export class AvaliadorSintatico {
      * O comando é guardado para ser executado se nenhuma rotina aceitar os tipos dos argumentos.
      */
     private alternativaNativa(inicio: number, verbo: string): Declaracao | undefined {
-        if (!['crie', 'acrescente', 'remova', 'insira', 'esvazie', 'obtenha', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
+        if (!['crie', 'acrescente', 'remova', 'insira', 'esvazie', 'obtenha', 'classifique', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
             return undefined;
         }
 
@@ -1440,6 +1477,7 @@ export class AvaliadorSintatico {
                 if (verbo === 'insira') return this.declaracaoInsira();
                 if (verbo === 'esvazie') return this.declaracaoEsvazie();
                 if (verbo === 'obtenha') return this.declaracaoObtenha();
+                if (verbo === 'classifique') return this.declaracaoClassifique();
                 throw this.erro(
                     this.simbolos[this.atual],
                     `Declaração não reconhecida iniciada por "${this.simbolos[this.atual].lexema}": ` +
