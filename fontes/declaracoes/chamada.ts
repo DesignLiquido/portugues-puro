@@ -21,6 +21,11 @@ export interface CandidatoChamada {
  */
 export class Chamada extends Declaracao {
     candidatos: CandidatoChamada[];
+    /**
+     * O comando da linguagem que a mesma frase expressa, se houver. É executado
+     * quando nenhuma rotina aceita os tipos dos argumentos.
+     */
+    alternativa?: Declaracao;
 
     constructor(linha: number, candidatos: CandidatoChamada[]) {
         super(linha);

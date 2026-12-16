@@ -22,7 +22,8 @@ import { Simbolo } from "../simbolo";
 import { ErroAvaliadorSintatico } from "./erro-avaliador-sintatico";
 
 import tiposDeSimbolos from "../tipos-de-simbolos";
-import { distintivos } from "../interpretador/registro-tipos";
+import { distintivos, pluraisDoTipo } from "../interpretador/registro-tipos";
+import { Acrescente, Crie, Remova } from "../declaracoes/listas";
 
 /**
  * Contrações que indicam posse: "a largura DESTA caixa".
@@ -994,7 +995,12 @@ export class AvaliadorSintatico {
             }
 
             if (palavras.length > 0 && this.simbolos[atual]?.tipo === tiposDeSimbolos.VERBOS) {
-                this.tiposConhecidos.add(palavras.join(' '));
+                const nome = palavras.join(' ');
+                this.tiposConhecidos.add(nome);
+                // "Um vértice é uma lista ..." também define a lista encadeada "uns vértices".
+                if (this.simbolos[atual + 1]?.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS && this.lexemaEm(atual + 2) === 'lista') {
+                    for (const plural of pluraisDoTipo(nome)) this.tiposConhecidos.add(plural);
+                }
             }
         }
     }
@@ -1236,6 +1242,38 @@ export class AvaliadorSintatico {
         return lexemas.join(' ');
     }
 
+    /** Crie <referência>. */
+    private declaracaoCrie(): Crie {
+        const verbo = this.avancarEDevolverAnterior();
+        const alvo = this.referencia(`Esperado o que criar após "${verbo.lexema}", como em "Crie um vértice."`);
+        this.consumirFimDeDeclaracao();
+        return new Crie(verbo.linha, alvo);
+    }
+
+    /** Acrescente <expressão> para|ao|à|aos|às <referência>. */
+    private declaracaoAcrescente(): Acrescente {
+        const verbo = this.avancarEDevolverAnterior();
+        const valor = this.expressao(`Esperado um valor após "${verbo.lexema}".`);
+        const alvo = this.destinoAposPara(
+            `Esperado "para", "ao", "à", "aos" ou "às" após o valor em "${verbo.lexema}". Ex.: "Acrescente o vértice aos vértices."`
+        );
+        this.consumirFimDeDeclaracao();
+        return new Acrescente(verbo.linha, valor, alvo);
+    }
+
+    /** Remova <expressão> desde <referência>. */
+    private declaracaoRemova(): Remova {
+        const verbo = this.avancarEDevolverAnterior();
+        const item = this.expressao(`Esperado o item a remover após "${verbo.lexema}".`);
+        if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.INFORMAÇÕES_COMPLEMENTARES) || this.lexemaAtual() !== 'desde') {
+            throw this.erro(this.simboloAtual(), `Esperado "desde" após o item em "${verbo.lexema}". Ex.: "Remova o vértice desde os vértices."`);
+        }
+        this.avancarEDevolverAnterior();
+        const lista = this.referencia(`Esperada a lista após "desde", como em "desde os vértices".`);
+        this.consumirFimDeDeclaracao();
+        return new Remova(verbo.linha, item, lista);
+    }
+
     private resolverDeclaracao(): Declaracao {
         if (this.tamanhoInicioCabecalho(this.atual)) {
             return this.declaracaoRotina();
@@ -1243,10 +1281,43 @@ export class AvaliadorSintatico {
 
         const verbo = this.lexemaEm(this.atual);
         if (this.cabecalhos.some(c => !c.rotina.eFuncao && c.unidades[0].tipo === 'palavra' && c.unidades[0].lexema === verbo)) {
+            const inicio = this.atual;
             const chamada = this.tentarChamada();
-            if (chamada) return chamada;
+            if (chamada) {
+                chamada.alternativa = this.alternativaNativa(inicio, verbo);
+                return chamada;
+            }
         }
 
+        return this.declaracaoNativa(verbo);
+    }
+
+    /**
+     * Uma frase que corresponde a uma rotina pode também ser um comando da linguagem:
+     * "Acrescente o vértice para os vértices deste polígono." corresponde tanto a
+     * "acrescente um número para um polígono" quanto ao comando "Acrescente".
+     * O comando é guardado para ser executado se nenhuma rotina aceitar os tipos dos argumentos.
+     */
+    private alternativaNativa(inicio: number, verbo: string): Declaracao | undefined {
+        if (!['crie', 'acrescente', 'remova', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
+            return undefined;
+        }
+
+        const fim = this.atual;
+        const terminador = this.ultimoTerminador;
+        this.atual = inicio;
+        try {
+            const declaracao = this.declaracaoNativa(verbo);
+            return this.atual === fim ? declaracao : undefined;
+        } catch {
+            return undefined;
+        } finally {
+            this.atual = fim;
+            this.ultimoTerminador = terminador;
+        }
+    }
+
+    private declaracaoNativa(verbo: string): Declaracao {
         switch (this.simbolos[this.atual].tipo) {
             case tiposDeSimbolos.ATRIBUA:
                 return this.declaracaoAtribua();
@@ -1271,6 +1342,9 @@ export class AvaliadorSintatico {
             case tiposDeSimbolos.DIGA:
                 return this.declaracaoDiga();
             case tiposDeSimbolos.IDENTIFICADOR:
+                if (verbo === 'crie') return this.declaracaoCrie();
+                if (verbo === 'acrescente') return this.declaracaoAcrescente();
+                if (verbo === 'remova') return this.declaracaoRemova();
                 throw this.erro(
                     this.simbolos[this.atual],
                     `Declaração não reconhecida iniciada por "${this.simbolos[this.atual].lexema}": ` +

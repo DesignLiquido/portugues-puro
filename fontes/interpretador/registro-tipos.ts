@@ -8,6 +8,67 @@ export interface DefinicaoTipo {
     campos?: CampoEstrutura[];
     /** Valor inicial dos tipos primitivos. */
     valorPadrao?: () => any;
+    /**
+     * Em listas encadeadas ("uns vértices"), o nome do tipo dos itens ("vértice").
+     */
+    itemDe?: string;
+}
+
+/**
+ * Propriedade que guarda, em um item de lista, a lista encadeada a que ele pertence.
+ * Impede que um item seja acrescentado a duas listas, o que corromperia ambas.
+ */
+export const LISTA_DONA = Symbol('lista dona');
+
+/** Preposições que encerram a parte de um nome que vai para o plural: "caixas de texto". */
+const preposicoesDoNome = new Set(['de', 'do', 'da', 'dos', 'das', 'em', 'no', 'na', 'nos', 'nas', 'com', 'para', 'sem', 'sob', 'sobre']);
+
+function pluraisDaPalavra(palavra: string): string[] {
+    if (palavra.endsWith('ão')) return [palavra.slice(0, -2) + 'ões', palavra.slice(0, -2) + 'ães', palavra + 's'];
+    if (palavra.endsWith('m')) return [palavra.slice(0, -1) + 'ns'];
+    if (/[rz]$/.test(palavra)) return [palavra + 'es'];
+    if (palavra.endsWith('il')) return [palavra.slice(0, -2) + 'is', palavra.slice(0, -1) + 'eis'];
+    if (palavra.endsWith('el')) return [palavra.slice(0, -2) + 'éis', palavra.slice(0, -1) + 'is'];
+    if (palavra.endsWith('ol')) return [palavra.slice(0, -2) + 'óis'];
+    if (/[au]l$/.test(palavra)) return [palavra.slice(0, -1) + 'is'];
+    if (palavra.endsWith('s') || palavra.endsWith('x')) return [palavra];
+    return [palavra + 's'];
+}
+
+/**
+ * Formas plurais prováveis de um nome de tipo. Em nomes compostos, vão para o plural
+ * a primeira palavra ("caixas de texto") ou todas as palavras antes da primeira
+ * preposição ("linhas retas").
+ */
+export function pluraisDoTipo(nome: string): string[] {
+    const palavras = nome.toLowerCase().split(/\s+/).filter(p => p.length > 0);
+    const resultado = new Set<string>();
+    if (palavras.length === 0) return [];
+
+    let fimDoNucleo = palavras.findIndex(p => preposicoesDoNome.has(p));
+    if (fimDoNucleo === -1) fimDoNucleo = palavras.length;
+
+    for (const primeira of pluraisDaPalavra(palavras[0])) {
+        resultado.add([primeira, ...palavras.slice(1)].join(' '));
+
+        const nucleo = palavras.slice(1, fimDoNucleo).map(p => pluraisDaPalavra(p)[0]);
+        resultado.add([primeira, ...nucleo, ...palavras.slice(fimDoNucleo)].join(' '));
+    }
+
+    return [...resultado];
+}
+
+/**
+ * Formas alternativas do nome de um campo de lista: o compilador original aceita
+ * "próxima página" por "próximo página", "primeira linha" por "primeiro linha"
+ * e "precedente vértice" por "vértice anterior".
+ */
+export function alternativasDoCampo(campo: string): string[] {
+    const trocas: [RegExp, string][] = [
+        [/^próxima /, 'próximo '], [/^primeira /, 'primeiro '], [/^última /, 'último '],
+        [/^precedente (.+)$/, '$1 anterior'],
+    ];
+    return trocas.filter(([padrao]) => padrao.test(campo)).map(([padrao, troca]) => campo.replace(padrao, troca));
 }
 
 /** Limite de aninhamento de estruturas, para detectar estruturas que contêm a si mesmas. */
@@ -45,6 +106,81 @@ export class RegistroTipos {
         this.definir({ nome: 'caractere', valorPadrao: () => '' });
         this.definir({ nome: 'sinalizador', valorPadrao: () => false });
         this.definir({ nome: 'estrutura', valorPadrao: () => ({}) });
+        // Bases das listas duplamente encadeadas: "Um vértice é uma lista com ..."
+        // define os itens; "uns vértices" é a lista que os encadeia.
+        this.definir({ nome: 'lista', campos: [] });
+        this.definir({ nome: 'listas', campos: [] });
+    }
+
+    /**
+     * Define um tipo de item de lista ("Um vértice é uma lista com uma localização.")
+     * e a lista encadeada desses itens.
+     *
+     * Cada item ganha os campos "próximo <tipo>" e "<tipo> anterior", e a lista,
+     * "primeiro <tipo>" e "último <tipo>". Todos são referências, que começam inexistentes.
+     * A lista é registrada com as formas plurais do nome: "uns vértices", "umas caixas de texto".
+     */
+    definirItemDeLista(nome: string, campos: CampoEstrutura[]): void {
+        nome = nome.toLowerCase();
+        this.definir({
+            nome,
+            base: 'lista',
+            campos: [
+                ...campos,
+                { nome: `próximo ${nome}`, tipo: nome, referencia: true },
+                { nome: `${nome} anterior`, tipo: nome, referencia: true },
+            ],
+        });
+
+        for (const plural of pluraisDoTipo(nome)) {
+            if (plural === nome || this.obter(plural)) continue;
+            this.definir({
+                nome: plural,
+                base: 'listas',
+                itemDe: nome,
+                campos: [
+                    { nome: `primeiro ${nome}`, tipo: nome, referencia: true },
+                    { nome: `último ${nome}`, tipo: nome, referencia: true },
+                ],
+            });
+        }
+    }
+
+    /** O tipo dos itens de uma lista encadeada, ou `undefined` se o tipo não for uma lista encadeada. */
+    itemDaLista(nomeTipo: string | undefined): string | undefined {
+        if (!nomeTipo || !this.derivaDe(nomeTipo, 'listas')) return undefined;
+        let definicao = this.obter(nomeTipo);
+        for (let i = 0; definicao && i < PROFUNDIDADE_MAXIMA; i++) {
+            if (definicao.itemDe) return definicao.itemDe;
+            definicao = definicao.base ? this.obter(definicao.base) : undefined;
+        }
+
+        return undefined;
+    }
+
+    /**
+     * Itens e listas encadeadas são acessados por referência, como os ponteiros do
+     * compilador original: atribuí-los não os copia, e eles são iguais apenas a si mesmos.
+     */
+    ePorReferencia(nomeTipo: string | undefined): boolean {
+        return !!nomeTipo && (this.derivaDe(nomeTipo, 'lista') || this.derivaDe(nomeTipo, 'listas'));
+    }
+
+    /**
+     * Os campos de encadeamento de um item ("próximo vértice", "vértice anterior"),
+     * que não aparecem ao escrever o item.
+     */
+    camposDeEncadeamento(nomeTipo: string | undefined): Set<string> {
+        if (!nomeTipo || !this.derivaDe(nomeTipo, 'lista')) return new Set();
+        const raiz = this.raiz(nomeTipo);
+        if (!raiz || raiz.nome === 'lista') return new Set();
+        return new Set([`próximo ${raiz.nome}`, `${raiz.nome} anterior`]);
+    }
+
+    /** A definição de um campo na estrutura de um tipo. */
+    campo(nomeTipo: string | undefined, nomeCampo: string): CampoEstrutura | undefined {
+        const raiz = nomeTipo ? this.raiz(nomeTipo) : undefined;
+        return raiz?.campos?.find(c => c.nome === nomeCampo);
     }
 
     definir(definicao: DefinicaoTipo): void {

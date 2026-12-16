@@ -14,6 +14,7 @@ import { Declaracao } from "../declaracoes/declaracao";
 import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
 import { Estrutura } from "../declaracoes/estrutura";
+import { Acrescente, Crie, Remova } from "../declaracoes/listas";
 import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
 import { DefinicaoRotina } from "../declaracoes/rotina";
 import { Se } from "../declaracoes/se";
@@ -23,7 +24,7 @@ import { ErroInterpretador } from "./erro-interpretador";
 import { EscopoExecucao } from "./escopo-execucao";
 import { EspacoVariaveis } from "./espaco-variaveis";
 import { PilhaEscoposExecucao } from "./pilha-escopos-execucao";
-import { RegistroTipos, TIPO_ESTRUTURA } from "./registro-tipos";
+import { LISTA_DONA, RegistroTipos, TIPO_ESTRUTURA, alternativasDoCampo } from "./registro-tipos";
 import { Conceito } from "./conceito";
 import { SinalDiga, SinalPare, SinalReitere, SinalRetorne } from "./sinais-controle";
 
@@ -91,6 +92,11 @@ export class Interpretador implements VisitanteComumInterface {
      * Registra no interpretador o tipo definido por um axioma ou por uma estrutura.
      */
     private registrarTipo(declaracao: Axioma | Estrutura): void {
+        if (declaracao.nomeBase === 'lista') {
+            this.tipos.definirItemDeLista(declaracao.nome, declaracao instanceof Estrutura ? declaracao.campos : []);
+            return;
+        }
+
         if (declaracao instanceof Estrutura) {
             this.tipos.definir({ nome: declaracao.nome, base: declaracao.nomeBase, campos: declaracao.campos });
             return;
@@ -102,10 +108,12 @@ export class Interpretador implements VisitanteComumInterface {
     /**
      * Cópia profunda de valores, para que atribuir uma estrutura a outra
      * não faça as duas compartilharem os mesmos campos.
+     * Itens e listas encadeadas não são copiados: são acessados por referência.
      */
     private clonarValor(valor: any): any {
         if (Array.isArray(valor)) return valor.map(item => this.clonarValor(item));
         if (valor !== null && typeof valor === 'object' && !(valor instanceof Date)) {
+            if (this.tipos.ePorReferencia(valor[TIPO_ESTRUTURA])) return valor;
             const copia: { [chave: string]: any } = {};
             const referencias = this.tipos.camposReferencia(valor[TIPO_ESTRUTURA]);
             for (const chave of Object.keys(valor)) {
@@ -168,7 +176,7 @@ export class Interpretador implements VisitanteComumInterface {
             );
         }
 
-        if (!Object.prototype.hasOwnProperty.call(dono, expressao.campo)) {
+        if (!Object.prototype.hasOwnProperty.call(dono, this.chaveCampo(dono, expressao.campo))) {
             throw new ErroEmTempoDeExecucao(
                 expressao.simbolosCampo[0],
                 `"${nomeDono}" não possui o campo "${expressao.campo}".`,
@@ -180,12 +188,21 @@ export class Interpretador implements VisitanteComumInterface {
     }
 
     /**
+     * A chave de um campo em uma estrutura, aceitando as formas alternativas
+     * dos campos de listas: "a próxima página" é o campo "próximo página".
+     */
+    private chaveCampo(dono: any, campo: string): string {
+        if (Object.prototype.hasOwnProperty.call(dono, campo)) return campo;
+        return alternativasDoCampo(campo).find(alternativa => Object.prototype.hasOwnProperty.call(dono, alternativa)) ?? campo;
+    }
+
+    /**
      * Guarda um valor em um conceito ("o número") ou em um campo ("a largura desta caixa").
      */
     private async atribuirAoAlvo(alvo: Construto, valor: any, linha: number): Promise<void> {
         if (alvo instanceof AcessoPossessivo) { // Ex.: Atribua 10 para a largura desta caixa.
             const dono = await this.avaliarDonoDoCampo(alvo);
-            dono[alvo.campo] = valor;
+            dono[this.chaveCampo(dono, alvo.campo)] = valor;
             return;
         }
 
@@ -203,7 +220,7 @@ export class Interpretador implements VisitanteComumInterface {
     private async eCampoReferencia(alvo: Construto): Promise<boolean> {
         if (!(alvo instanceof AcessoPossessivo)) return false;
         const dono = await this.avaliarDonoDoCampo(alvo);
-        return this.tipos.camposReferencia(dono[TIPO_ESTRUTURA]).has(alvo.campo);
+        return this.tipos.camposReferencia(dono[TIPO_ESTRUTURA]).has(this.chaveCampo(dono, alvo.campo));
     }
 
     async visitarDeclaracaoAtribua(declaracao: Atribua): Promise<any> {
@@ -322,6 +339,122 @@ export class Interpretador implements VisitanteComumInterface {
         return null;
     }
 
+    /**
+     * Valida que um valor é uma lista encadeada e devolve o tipo dos seus itens.
+     */
+    private exigirLista(lista: any, construto: Construto, operacao: string): string {
+        const item = lista !== null && typeof lista === 'object' ? this.tipos.itemDaLista(lista[TIPO_ESTRUTURA]) : undefined;
+        if (item) return item;
+
+        throw new ErroEmTempoDeExecucao(
+            undefined,
+            `"${this.descrever(construto)}" não é uma lista, então não pode ser usado em "${operacao}". ` +
+            `Listas são definidas por um tipo de item, como em "Um vértice é uma lista com uma localização.", ` +
+            `e usadas no plural: "os vértices".`,
+            construto.linha
+        );
+    }
+
+    /**
+     * Valida que um valor é um item que pode estar na lista encadeada de itens do tipo dado.
+     */
+    private exigirItem(valor: any, construto: Construto, item: string, operacao: string): void {
+        const tipo = valor !== null && typeof valor === 'object' ? valor[TIPO_ESTRUTURA] : undefined;
+        if (tipo && this.tipos.derivaDe(tipo, item)) return;
+
+        const motivo = valor === undefined || valor === null ? 'é inexistente' : `não é do tipo "${item}"`;
+        throw new ErroEmTempoDeExecucao(
+            undefined,
+            `"${this.descrever(construto)}" ${motivo}, então não pode ser usado em "${operacao}" em uma lista de itens do tipo "${item}".`,
+            construto.linha
+        );
+    }
+
+    async visitarDeclaracaoCrie(declaracao: Crie): Promise<any> {
+        const alvo = declaracao.alvo;
+        let tipo: string | undefined;
+        if (alvo instanceof ReferenciaContexto) {
+            tipo = this.resolverConceito(alvo).tipo;
+        } else {
+            const dono = await this.avaliarDonoDoCampo(alvo);
+            const campo = this.tipos.campo(dono[TIPO_ESTRUTURA], this.chaveCampo(dono, alvo.campo));
+            tipo = campo ? this.tipos.resolverPorPrefixo(campo.tipo ?? campo.nome)?.nome : undefined;
+        }
+
+        if (!tipo) {
+            const descricao = this.descrever(alvo);
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `Não é possível criar "${descricao}": o seu tipo é desconhecido. ` +
+                `Declare o tipo antes, como em "Um ${descricao} é uma lista com um nome."`,
+                declaracao.linha
+            );
+        }
+
+        await this.atribuirAoAlvo(alvo, this.tipos.valorPadrao(tipo), declaracao.linha);
+        return null;
+    }
+
+    async visitarDeclaracaoAcrescente(declaracao: Acrescente): Promise<any> {
+        const valor = await this.avaliar(declaracao.valor);
+        const destino = await this.avaliar(declaracao.alvo);
+
+        // "Acrescente "!" ao nome.": concatena ao fim do texto.
+        if (typeof destino === 'string') {
+            await this.atribuirAoAlvo(declaracao.alvo, destino + this.exigirTexto(valor, declaracao.valor), declaracao.linha);
+            return null;
+        }
+
+        const item = this.exigirLista(destino, declaracao.alvo, 'acrescente');
+        this.exigirItem(valor, declaracao.valor, item, 'acrescente');
+
+        if (valor[LISTA_DONA]) {
+            const descricao = this.descrever(declaracao.valor);
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `"${descricao}" já está em uma lista. Remova-o antes com "Remova", ` +
+                `ou use "Crie um ${descricao}." para montar um item novo.`,
+                declaracao.linha
+            );
+        }
+
+        const ultimo = destino[`último ${item}`];
+        valor[`${item} anterior`] = ultimo;
+        valor[`próximo ${item}`] = undefined;
+        if (ultimo) {
+            ultimo[`próximo ${item}`] = valor;
+        } else {
+            destino[`primeiro ${item}`] = valor;
+        }
+        destino[`último ${item}`] = valor;
+        valor[LISTA_DONA] = destino;
+        return null;
+    }
+
+    async visitarDeclaracaoRemova(declaracao: Remova): Promise<any> {
+        const lista = await this.avaliar(declaracao.lista);
+        const item = this.exigirLista(lista, declaracao.lista, 'remova');
+        const valor = await this.avaliar(declaracao.item);
+        this.exigirItem(valor, declaracao.item, item, 'remova');
+
+        if (valor[LISTA_DONA] !== lista) {
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `"${this.descrever(declaracao.item)}" não está em "${this.descrever(declaracao.lista)}".`,
+                declaracao.linha
+            );
+        }
+
+        const anterior = valor[`${item} anterior`];
+        const proximo = valor[`próximo ${item}`];
+        if (anterior) anterior[`próximo ${item}`] = proximo; else lista[`primeiro ${item}`] = proximo;
+        if (proximo) proximo[`${item} anterior`] = anterior; else lista[`último ${item}`] = anterior;
+        valor[`${item} anterior`] = undefined;
+        valor[`próximo ${item}`] = undefined;
+        delete valor[LISTA_DONA];
+        return null;
+    }
+
     async visitarDeclaracaoAxioma(declaracao: Axioma): Promise<any> {
         this.registrarTipo(declaracao);
         return null;
@@ -358,6 +491,10 @@ export class Interpretador implements VisitanteComumInterface {
     }
 
     async visitarDeclaracaoChamada(declaracao: Chamada): Promise<any> {
+        if (declaracao.alternativa && !(await this.algumCandidatoAceita(declaracao.candidatos))) {
+            return await this.avaliar(declaracao.alternativa);
+        }
+
         await this.executarRotina(declaracao.candidatos, declaracao.linha);
         return null;
     }
@@ -429,15 +566,25 @@ export class Interpretador implements VisitanteComumInterface {
         if (candidatos.length === 1) return candidatos[0];
 
         for (const candidato of candidatos) {
-            let aceita = true;
-            for (let i = 0; i < candidato.argumentos.length && aceita; i++) {
-                const valor = await this.valorParaVerificacao(candidato.argumentos[i]);
-                aceita = this.compativel(valor, candidato.cabecalho.parametros[i].tipo);
-            }
-            if (aceita) return candidato;
+            if (await this.aceitaArgumentos(candidato)) return candidato;
         }
 
         return candidatos[0];
+    }
+
+    private async aceitaArgumentos(candidato: CandidatoChamada): Promise<boolean> {
+        for (let i = 0; i < candidato.argumentos.length; i++) {
+            const valor = await this.valorParaVerificacao(candidato.argumentos[i]);
+            if (!this.compativel(valor, candidato.cabecalho.parametros[i].tipo)) return false;
+        }
+        return true;
+    }
+
+    private async algumCandidatoAceita(candidatos: CandidatoChamada[]): Promise<boolean> {
+        for (const candidato of candidatos) {
+            if (await this.aceitaArgumentos(candidato)) return true;
+        }
+        return false;
     }
 
     /**
@@ -451,7 +598,7 @@ export class Interpretador implements VisitanteComumInterface {
 
         if (argumento instanceof AcessoPossessivo) {
             const dono = await this.avaliarDonoDoCampo(argumento);
-            const campo = argumento.campo;
+            const campo = this.chaveCampo(dono, argumento.campo);
             return {
                 nome: nomeParametro,
                 get valor() { return dono[campo]; },
@@ -541,6 +688,8 @@ export class Interpretador implements VisitanteComumInterface {
     private eVazio(valor: any): boolean {
         if (valor === undefined || valor === null || valor === '') return true;
         if (Array.isArray(valor)) return valor.length === 0;
+        const item = typeof valor === 'object' ? this.tipos.itemDaLista(valor[TIPO_ESTRUTURA]) : undefined;
+        if (item) return valor[`primeiro ${item}`] === undefined; // "Se os vértices estiverem vazios"
         return false;
     }
 
@@ -551,6 +700,8 @@ export class Interpretador implements VisitanteComumInterface {
     private saoIguais(esquerda: any, direita: any): boolean {
         if (esquerda === direita) return true;
         if (esquerda === null || direita === null || typeof esquerda !== 'object' || typeof direita !== 'object') return false;
+        // Itens e listas encadeadas são iguais apenas a si mesmos.
+        if (this.tipos.ePorReferencia(esquerda[TIPO_ESTRUTURA]) || this.tipos.ePorReferencia(direita[TIPO_ESTRUTURA])) return false;
 
         if (Array.isArray(esquerda) || Array.isArray(direita)) {
             return Array.isArray(esquerda) && Array.isArray(direita) &&
@@ -575,7 +726,20 @@ export class Interpretador implements VisitanteComumInterface {
      */
     private estruturaParaTexto(estrutura: any): string {
         const tipos = this.tipos;
+        const itensDaLista = (lista: any, item: string) => {
+            const itens: any[] = [];
+            for (let atual = lista[`primeiro ${item}`]; atual && itens.length < 100_000; atual = atual[`próximo ${item}`]) {
+                itens.push(atual);
+            }
+            return itens;
+        };
+
         return JSON.stringify(estrutura, function (this: any, chave: string, valor: any) {
+            // Listas encadeadas são escritas como a sequência dos seus itens,
+            // e os itens, sem os campos que os encadeiam.
+            const item = valor !== null && typeof valor === 'object' ? tipos.itemDaLista(valor[TIPO_ESTRUTURA]) : undefined;
+            if (item) return itensDaLista(valor, item);
+            if (chave !== '' && tipos.camposDeEncadeamento(this?.[TIPO_ESTRUTURA]).has(chave)) return undefined;
             if (chave !== '' && tipos.camposReferencia(this?.[TIPO_ESTRUTURA]).has(chave) && valor !== null && typeof valor === 'object') {
                 return `(referência a ${valor[TIPO_ESTRUTURA] ?? 'estrutura'})`;
             }
@@ -631,7 +795,7 @@ export class Interpretador implements VisitanteComumInterface {
 
     async visitarExpressaoAcessoPossessivo(expressao: AcessoPossessivo): Promise<any> {
         const dono = await this.avaliarDonoDoCampo(expressao);
-        return dono[expressao.campo];
+        return dono[this.chaveCampo(dono, expressao.campo)];
     }
 
     visitarExpressaoReferenciaContexto(expressao: ReferenciaContexto): Promise<any> {
