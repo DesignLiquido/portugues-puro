@@ -152,4 +152,88 @@ describe('Tipos base de estruturas', () => {
             );
         });
     });
+
+    describe('Atribuição', () => {
+        it('Atribuir um tipo derivado a um conceito do tipo base mantém o tipo base', async () => {
+            const saidas = await executar([
+                caixa,
+                caixaArredondada,
+                'Atribua 3 para a largura desta caixa arredondada.',
+                'Atribua 5 para o raio desta caixa arredondada.',
+                'Atribua a caixa arredondada para a caixa.',
+                'Escreva a caixa.',
+                'Escreva a caixa arredondada.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"largura":3}', '{"largura":3,"raio":5}']);
+        });
+
+        it('Os campos são copiados pela posição, como na cópia de memória do compilador original', async () => {
+            const saidas = await executar([
+                'Um par de números é uma estrutura com um número denominado número X e um número denominado número Y.',
+                'Uma localização é um par de números com um número denominado coordenada X e um número denominado coordenada Y.',
+                'Atribua 10 para a coordenada X desta localização.',
+                'Atribua 20 para a coordenada Y desta localização.',
+                'Atribua a localização para o par de números.',
+                'Escreva o par de números.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"número x":10,"número y":20}']);
+        });
+
+        it('Um campo de tipo incompatível fica com o valor inicial', async () => {
+            const saidas = await executar([
+                'Uma ficha é uma estrutura com um número denominado código e um número denominado peso.',
+                'Uma ficha nomeada é uma ficha com uma string denominada nome e um número denominado peso.',
+                'Atribua "abc" para o nome desta ficha nomeada.',
+                'Atribua 7 para o peso desta ficha nomeada.',
+                'Atribua a ficha nomeada para a ficha.',
+                'Escreva a ficha.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"código":0,"peso":7}']);
+        });
+
+        it('Vale também para campos de estruturas e para tipos derivados sem campos próprios', async () => {
+            const saidas = await executar([
+                caixa,
+                caixaArredondada,
+                'Uma caixa macia é uma caixa arredondada.',
+                'Um desenho é uma estrutura com uma caixa denominada moldura.',
+                'Atribua 4 para a largura desta caixa macia.',
+                'Atribua 2 para o raio desta caixa macia.',
+                'Atribua a caixa macia para a moldura deste desenho.',
+                'Escreva a moldura deste desenho.',
+                'Atribua a caixa macia para a segunda caixa arredondada.',
+                'Escreva a segunda caixa arredondada.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"largura":4}', '{"largura":4,"raio":2}']);
+        });
+
+        it('O valor copiado não é compartilhado com a origem', async () => {
+            const saidas = await executar([
+                caixa,
+                caixaArredondada,
+                'Atribua 3 para a largura desta caixa arredondada.',
+                'Atribua a caixa arredondada para a caixa.',
+                'Atribua 9 para a largura desta caixa arredondada.',
+                'Escreva a largura desta caixa.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['3']);
+        });
+
+        it('Conceitos sem tipo, ou do mesmo tipo, recebem o valor inteiro', async () => {
+            const saidas = await executar([
+                caixa,
+                caixaArredondada,
+                'Atribua 5 para o raio desta caixa arredondada.',
+                'Atribua a caixa arredondada para a figura.',
+                'Escreva a figura.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"largura":0,"raio":5}']);
+        });
+    });
 });

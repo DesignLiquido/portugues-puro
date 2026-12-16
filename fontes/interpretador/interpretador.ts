@@ -288,7 +288,7 @@ export class Interpretador implements VisitanteComumInterface {
         // Campos de referência guardam a própria estrutura; os demais alvos guardam uma cópia.
         const valorResolvido = await this.eCampoReferencia(declaracao.conceitoAlvo)
             ? valorAvaliado
-            : this.clonarValor(valorAvaliado);
+            : this.truncarParaOTipo(this.clonarValor(valorAvaliado), await this.tipoDoAlvo(declaracao.conceitoAlvo));
         if (declaracao.nome) { // Se a declaração tiver um nome ao invés de um valor literal, 
             this.pilhaEscoposExecucao.atribuirVariavel(declaracao.nome, valorResolvido); // atribui o valor à variável.
             return valorResolvido;
@@ -296,6 +296,40 @@ export class Interpretador implements VisitanteComumInterface {
 
         await this.atribuirAoAlvo(declaracao.conceitoAlvo, valorResolvido, declaracao.linha);
         return valorResolvido;
+    }
+
+    /** O tipo de um conceito ou campo que recebe um valor, quando conhecido. */
+    private async tipoDoAlvo(alvo: Construto): Promise<string | undefined> {
+        if (alvo instanceof ReferenciaContexto) return this.resolverConceito(alvo).tipo;
+        if (alvo instanceof AcessoPossessivo) {
+            const dono = await this.avaliarDonoDoCampo(alvo);
+            const campo = this.tipos.campo(dono[TIPO_ESTRUTURA], this.chaveCampo(dono, alvo.campo));
+            return campo ? this.tipos.resolverPorPrefixo(campo.tipo ?? campo.nome)?.nome : undefined;
+        }
+        return undefined;
+    }
+
+    /**
+     * Ao atribuir uma estrutura de um tipo derivado a um conceito do tipo base, o conceito continua
+     * do tipo base, como na cópia de memória do compilador original: recebe os campos do valor na
+     * ordem em que aparecem, até completar os seus. "Atribua a caixa arredondada para a caixa."
+     * copia a largura, mas não o raio. Um campo de tipo incompatível fica com o valor inicial.
+     */
+    private truncarParaOTipo(valor: any, tipoDestino: string | undefined): any {
+        if (!tipoDestino || valor === null || typeof valor !== 'object' || Array.isArray(valor)) return valor;
+        const tipoDoValor = valor[TIPO_ESTRUTURA];
+        if (!tipoDoValor || tipoDoValor === tipoDestino || !this.tipos.derivaDe(tipoDoValor, tipoDestino)) return valor;
+        if (!this.tipos.raiz(tipoDestino)?.campos || this.tipos.ePorReferencia(tipoDestino)) return valor;
+
+        const truncado = this.tipos.valorPadrao(tipoDestino);
+        const camposDoValor = Object.keys(valor);
+        Object.keys(truncado).forEach((chave, posicao) => {
+            if (posicao >= camposDoValor.length) return;
+            const campo = this.tipos.campo(tipoDestino, chave);
+            const valorDoCampo = valor[camposDoValor[posicao]];
+            if (!campo || this.compativel(valorDoCampo, campo.tipo ?? campo.nome)) truncado[chave] = valorDoCampo;
+        });
+        return truncado;
     }
 
     /**
