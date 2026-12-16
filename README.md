@@ -80,3 +80,13 @@ A tabela de caracteres com nome (`fontes/interpretador/caracteres-nomeados.ts`),
 ```
 yarn gerar-caracteres-nomeados "<caminho>/PAL-1000/Biblioteca padrão.pop"
 ```
+
+#### Exemplos do original
+
+Para medir o quanto do código do Português Puro original este interpretador já entende, execute:
+
+```
+yarn executar-exemplos "<caminho>/PAL-1000" "<caminho>/recursos/Algoritmos de Exemplo/CEL-1000"
+```
+
+Cada pasta com código-fonte é lida como um programa, como faz o compilador original. O relatório mostra, por programa, quantas declarações foram lidas, quantas falharam e a primeira falha, e ao final agrupa as falhas mais frequentes. Com `--executar`, os programas sem falhas de leitura também são executados por alguns segundos, a partir da rotina "execute o programa".

@@ -209,6 +209,12 @@ export class AvaliadorSintatico {
     private palavrasDeParada: Set<string> = new Set();
     /** Nomes de tipos primitivos e definidos pelo programa, coletados antes da análise. */
     private tiposConhecidos: Set<string> = new Set();
+    /** Em modo de recuperação, uma falha não interrompe a análise: o avaliador pula até a próxima linha sem indentação. */
+    private recuperarErros = false;
+    /** Falhas capturadas em modo de recuperação, uma por declaração de alto nível. */
+    private falhas: ErroAvaliadorSintatico[] = [];
+    /** Inícios de cabeçalhos que não puderam ser lidos em modo de recuperação. */
+    private cabecalhosInvalidos: Set<number> = new Set();
 
     constructor() {
         this.erros = [];
@@ -1202,13 +1208,23 @@ export class AvaliadorSintatico {
 
             const rotina = new DefinicaoRotina(this.simbolos[indice].linha, this.cabecalhoEFuncao(indice));
             this.atual = indice;
-            while (true) {
-                const { cabecalho, terminador } = this.cabecalho(rotina);
-                rotina.cabecalhos.push(cabecalho);
-                if (terminador === tiposDeSimbolos.DOIS_PONTOS) break;
-                if (!this.tamanhoInicioCabecalho(this.atual)) {
-                    throw this.erro(this.simboloAtual(), `Esperado outro cabeçalho ("Rotina para que se ...") após ";".`);
+            try {
+                while (true) {
+                    const { cabecalho, terminador } = this.cabecalho(rotina);
+                    rotina.cabecalhos.push(cabecalho);
+                    if (terminador === tiposDeSimbolos.DOIS_PONTOS) break;
+                    if (!this.tamanhoInicioCabecalho(this.atual)) {
+                        throw this.erro(this.simboloAtual(), `Esperado outro cabeçalho ("Rotina para que se ...") após ";".`);
+                    }
                 }
+            } catch (erro) {
+                if (!this.recuperarErros) throw erro;
+                this.registrarFalha(erro, indice);
+                this.cabecalhosInvalidos.add(indice);
+                this.atual = indice;
+                this.sincronizar();
+                indice = this.atual;
+                continue;
             }
 
             rotina.fimCabecalhos = this.atual;
@@ -2047,7 +2063,53 @@ export class AvaliadorSintatico {
      * @returns Um vetor de declarações de alto nível.
      */
     analisar(simbolos: Simbolo[]) {
+        this.recuperarErros = false;
+        return this.analisarSimbolos(simbolos);
+    }
+
+    /**
+     * Avalia os símbolos sem parar na primeira falha. Cada declaração de alto nível
+     * que falhar é descartada e a análise segue na próxima linha sem indentação.
+     * Ao final, `erros` contém uma falha por declaração descartada.
+     * @param simbolos Um vetor de símbolos montada pelo Lexador.
+     * @returns As declarações de alto nível que puderam ser lidas.
+     */
+    analisarComRecuperacao(simbolos: Simbolo[]): Declaracao[] {
+        this.recuperarErros = true;
+        try {
+            const declaracoes = this.analisarSimbolos(simbolos);
+            this.erros = this.falhas;
+            return declaracoes;
+        } finally {
+            this.recuperarErros = false;
+        }
+    }
+
+    /**
+     * Guarda a falha de uma declaração em modo de recuperação.
+     * Erros que não são do avaliador viram um erro no símbolo onde a declaração começou.
+     */
+    private registrarFalha(erro: unknown, inicio: number): void {
+        this.falhas.push(erro instanceof ErroAvaliadorSintatico
+            ? erro
+            : new ErroAvaliadorSintatico(this.simbolos[inicio], erro instanceof Error ? erro.message : String(erro)));
+    }
+
+    /**
+     * Avança pelo menos um símbolo e depois até o próximo símbolo da coluna 0,
+     * onde começa a próxima declaração de alto nível.
+     */
+    private sincronizar(): void {
+        this.atual++;
+        while (this.atual < this.simbolos.length && this.simbolos[this.atual].coluna !== 0) {
+            this.atual++;
+        }
+    }
+
+    private analisarSimbolos(simbolos: Simbolo[]): Declaracao[] {
         this.erros = [];
+        this.falhas = [];
+        this.cabecalhosInvalidos = new Set();
         this.atual = 0;
 
         this.simbolos = simbolos || [];
@@ -2060,7 +2122,26 @@ export class AvaliadorSintatico {
         this.coletarRotinas();
 
         while (this.atual < this.simbolos.length) {
-            declaracoes.push(this.resolverDeclaracao());
+            if (!this.recuperarErros) {
+                declaracoes.push(this.resolverDeclaracao());
+                continue;
+            }
+
+            const inicio = this.atual;
+            if (this.cabecalhosInvalidos.has(inicio)) {
+                this.sincronizar();
+                continue;
+            }
+
+            try {
+                declaracoes.push(this.resolverDeclaracao());
+            } catch (erro) {
+                this.registrarFalha(erro, inicio);
+                this.rotinaAtual = null;
+                this.palavrasDeParada = new Set();
+                this.atual = Math.max(this.atual, inicio);
+                this.sincronizar();
+            }
         }
 
         return declaracoes;
