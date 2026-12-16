@@ -19,6 +19,7 @@ import { Esvazie } from "../declaracoes/esvazie";
 import { Encontre } from "../declaracoes/encontre";
 import { AltereLetras } from "../declaracoes/altere-letras";
 import { Substitua } from "../declaracoes/substitua";
+import { Apare } from "../declaracoes/apare";
 import { Limpe } from "../declaracoes/limpe";
 import { Destrua } from "../declaracoes/destrua";
 import { Permute } from "../declaracoes/permute";
@@ -665,6 +666,44 @@ export class Interpretador implements VisitanteComumInterface {
         }
 
         await this.atribuirAoAlvo(declaracao.alvo, convertido, declaracao.linha);
+        return null;
+    }
+
+    async visitarDeclaracaoApare(declaracao: Apare): Promise<any> {
+        const texto = await this.avaliar(declaracao.alvo);
+        if (typeof texto !== 'string') {
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `"${this.descrever(declaracao.alvo)}" não é um texto, então não é possível remover caracteres dele.`,
+                declaracao.linha
+            );
+        }
+        if (declaracao.alvo instanceof AcessoPossessivo) {
+            const dono = await this.avaliarDonoDoCampo(declaracao.alvo);
+            this.exigirCampoAlteravel(declaracao.alvo, dono, this.chaveCampo(dono, declaracao.alvo.campo), 'alterado', declaracao.linha);
+        }
+
+        let resultado: string;
+        if (declaracao.quantidade) {
+            const quantidade = await this.avaliar(declaracao.quantidade);
+            if (typeof quantidade !== 'number' || !Number.isInteger(quantidade) || quantidade < 0) {
+                throw new ErroEmTempoDeExecucao(
+                    undefined,
+                    `A quantidade de caracteres a remover precisa ser um número inteiro e não negativo, como 2, e "${this.descrever(declaracao.quantidade)}" não é.`,
+                    declaracao.linha
+                );
+            }
+            // Como na biblioteca original, remover mais caracteres do que o texto tem o deixa vazio.
+            resultado = declaracao.lado === 'início' ? texto.slice(quantidade) : texto.slice(0, Math.max(0, texto.length - quantidade));
+        } else {
+            // Os caracteres "irrelevantes" da biblioteca original: espaço, controles, DEL, espaço rígido e alguns não usados.
+            const ignoraveis = '[\\u0000-\\u0020\\u007f\\u0081\\u008d\\u008f\\u0090\\u009d\\u00a0]+';
+            resultado = texto;
+            if (declaracao.lado !== 'final') resultado = resultado.replace(new RegExp('^' + ignoraveis), '');
+            if (declaracao.lado !== 'início') resultado = resultado.replace(new RegExp(ignoraveis + '$'), '');
+        }
+
+        await this.atribuirAoAlvo(declaracao.alvo, resultado, declaracao.linha);
         return null;
     }
 

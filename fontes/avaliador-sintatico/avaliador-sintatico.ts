@@ -28,6 +28,7 @@ import { Esvazie } from "../declaracoes/esvazie";
 import { Encontre } from "../declaracoes/encontre";
 import { AltereLetras } from "../declaracoes/altere-letras";
 import { Substitua } from "../declaracoes/substitua";
+import { Apare } from "../declaracoes/apare";
 import { Limpe } from "../declaracoes/limpe";
 import { Destrua } from "../declaracoes/destrua";
 import { Permute } from "../declaracoes/permute";
@@ -119,6 +120,25 @@ const verbosDeLetras: { [verbo: string]: { caixa: 'maiúsculas' | 'minúsculas',
 
 /** Verbos de frases como "Coloque a string em maiúsculas." e "Mude a string para minúsculas." */
 const verbosComEm = ['coloque', 'deixe', 'ponha'];
+
+/**
+ * As frases de "Remova" que aparam textos, como na biblioteca original.
+ * `quantidade`: um número fixo de caracteres, 'usando' (lido após o texto) ou ausente (caracteres ignoráveis).
+ */
+const frasesDeAparar: { palavras: string[], lado: 'início' | 'final', quantidade?: number | 'usando' }[] = [
+    { palavras: ['o', 'primeiro', 'caractere'], lado: 'início', quantidade: 1 },
+    { palavras: ['o', 'último', 'caractere'], lado: 'final', quantidade: 1 },
+    { palavras: ['os', 'dois', 'primeiros', 'caracteres'], lado: 'início', quantidade: 2 },
+    { palavras: ['os', 'dois', 'últimos', 'caracteres'], lado: 'final', quantidade: 2 },
+    { palavras: ['os', 'caracteres', 'iniciais'], lado: 'início', quantidade: 'usando' },
+    { palavras: ['os', 'bytes', 'iniciais'], lado: 'início', quantidade: 'usando' },
+    { palavras: ['os', 'caracteres', 'finais'], lado: 'final', quantidade: 'usando' },
+    { palavras: ['os', 'bytes', 'finais'], lado: 'final', quantidade: 'usando' },
+    { palavras: ['os', 'caracteres', 'ignoráveis', 'no', 'início'], lado: 'início' },
+    { palavras: ['os', 'caracteres', 'ignoráveis', 'no', 'final'], lado: 'final' },
+    { palavras: ['inicial', 'noise'], lado: 'início' },
+    { palavras: ['algum', 'caractere', 'ignorável', 'final'], lado: 'final' },
+];
 const verbosComPara = ['altere', 'mude', 'modifique'];
 
 /** Tipos primitivos, conhecidos antes de qualquer definição. */
@@ -1617,6 +1637,68 @@ export class AvaliadorSintatico {
     }
 
     /**
+     * Remova o primeiro caractere|o último caractere|os caracteres iniciais|os caracteres ignoráveis no início...
+     * desde|de|da|do|desta... <texto> [usando <quantidade>].
+     */
+    private declaracaoRemovaDeTexto(verbo: Simbolo, frase: typeof frasesDeAparar[number]): Apare {
+        this.atual += frase.palavras.length;
+        const descricao = frase.palavras.join(' ');
+        const alvo = this.textoAposDe(`Esperado "desde" e o texto após "${descricao}", como em "Remova ${descricao} desde a string${frase.quantidade === 'usando' ? ' usando 2' : ''}."`);
+
+        let quantidade: Construto | undefined;
+        if (frase.quantidade === 'usando') {
+            if (this.lexemaAtual() !== 'usando') {
+                throw this.erro(this.simboloAtual(), `Esperado "usando" e quantos caracteres remover, como em "Remova ${descricao} desde a string usando 2."`);
+            }
+            this.avancarEDevolverAnterior();
+            quantidade = this.expressao(`Esperado quantos caracteres remover após "usando".`);
+        } else if (frase.quantidade !== undefined) {
+            quantidade = new Literal(new Simbolo(tiposDeSimbolos.NÚMERO, String(frase.quantidade), frase.quantidade, verbo.linha));
+        }
+
+        this.consumirFimDeDeclaracao();
+        return new Apare(verbo.linha, alvo, frase.lado, quantidade);
+    }
+
+    /** Elimine os resíduos em|no|na|de|da|desta... <texto>: remove os caracteres ignoráveis das duas pontas. */
+    private declaracaoElimineResiduos(): Apare {
+        const verbo = this.avancarEDevolverAnterior();
+        this.atual += 2; // "os resíduos"
+        const exemplo = `como em "Elimine os resíduos na string."`;
+        let alvo: ReferenciaContexto | AcessoPossessivo;
+        if (this.lexemaAtual() === 'em') {
+            this.avancarEDevolverAnterior();
+            alvo = this.referencia(`Esperado o texto após "em", ${exemplo}`);
+        } else if (this.verificarTipoSimboloAtual(tiposDeSimbolos.CONTRAÇÕES) && ['no', 'na', 'num', 'numa'].includes(this.lexemaAtual())) {
+            alvo = this.restoReferencia(this.avancarEDevolverAnterior());
+        } else {
+            alvo = this.textoAposDe(`Esperado o texto após "os resíduos", ${exemplo}`);
+        }
+        this.consumirFimDeDeclaracao();
+        return new Apare(verbo.linha, alvo, 'ambos');
+    }
+
+    /** Uma referência após "desde", "de", "da/do" ou "desta/dessa...": "desde a string", "da string", "dessa string". */
+    private textoAposDe(mensagemDeErro: string): ReferenciaContexto | AcessoPossessivo {
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.INFORMAÇÕES_COMPLEMENTARES) && this.lexemaAtual() === 'desde') {
+            this.avancarEDevolverAnterior();
+            return this.referencia(mensagemDeErro);
+        }
+        if (this.lexemaAtual() === 'de') {
+            this.avancarEDevolverAnterior();
+            return this.referencia(mensagemDeErro);
+        }
+        if (this.simboloAtualEPossessivo()) {
+            this.avancarEDevolverAnterior();
+            return this.restoReferencia(null);
+        }
+        if (contracoesDeDeComArtigo.includes(this.lexemaAtual())) {
+            return this.restoReferencia(this.avancarEDevolverAnterior());
+        }
+        throw this.erro(this.simboloAtual(), mensagemDeErro);
+    }
+
+    /**
      * Substitua [em <texto>] <trecho> [em|no|na <texto>] por|pelo|pela|com|usando <novo> [em|no|na <texto>].
      * Sem um texto onde substituir, "Substitua a string por uma outra string." é uma atribuição,
      * como na biblioteca original.
@@ -1749,8 +1831,11 @@ export class AvaliadorSintatico {
     }
 
     /** Remova <expressão> desde <referência>. */
-    private declaracaoRemova(): Remova {
+    private declaracaoRemova(): Remova | Apare {
         const verbo = this.avancarEDevolverAnterior();
+        const frase = frasesDeAparar.find(f => f.palavras.every((palavra, i) => this.lexemaEm(this.atual + i) === palavra));
+        if (frase) return this.declaracaoRemovaDeTexto(verbo, frase);
+
         const item = this.expressao(`Esperado o item a remover após "${verbo.lexema}".`);
         if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.INFORMAÇÕES_COMPLEMENTARES) || this.lexemaAtual() !== 'desde') {
             throw this.erro(this.simboloAtual(), `Esperado "desde" após o item em "${verbo.lexema}". Ex.: "Remova o vértice desde os vértices."`);
@@ -1786,7 +1871,7 @@ export class AvaliadorSintatico {
      * O comando é guardado para ser executado se nenhuma rotina aceitar os tipos dos argumentos.
      */
     private alternativaNativa(inicio: number, verbo: string): Declaracao | undefined {
-        if (!['converta', 'crie', 'acrescente', 'anteponha', 'remova', 'insira', 'esvazie', 'limpe', 'destrua', 'obtenha', 'classifique', 'subdivida', 'encontre', 'permute', 'uppercase', 'lowercase', 'capitalize', 'substitua', ...verbosComEm, ...verbosComPara, 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
+        if (!['converta', 'crie', 'acrescente', 'anteponha', 'remova', 'insira', 'esvazie', 'limpe', 'destrua', 'obtenha', 'classifique', 'subdivida', 'encontre', 'permute', 'uppercase', 'lowercase', 'capitalize', 'substitua', 'elimine', ...verbosComEm, ...verbosComPara, 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
             return undefined;
         }
 
@@ -1844,6 +1929,9 @@ export class AvaliadorSintatico {
                 if (verbo === 'permute') return this.declaracaoPermute();
                 if (verbo in verbosDeLetras) return this.declaracaoAltereLetras();
                 if (verbo === 'substitua') return this.declaracaoSubstitua();
+                if (verbo === 'elimine' && this.lexemaEm(this.atual + 1) === 'os' && this.lexemaEm(this.atual + 2) === 'resíduos') {
+                    return this.declaracaoElimineResiduos();
+                }
                 if ([...verbosComEm, ...verbosComPara].includes(verbo) && this.terminaComCaixaDeLetras()) {
                     return this.declaracaoAltereLetras();
                 }

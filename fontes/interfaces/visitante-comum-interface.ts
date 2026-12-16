@@ -15,6 +15,7 @@ import { Diga } from "../declaracoes/diga";
 import { Encontre } from "../declaracoes/encontre";
 import { AltereLetras } from "../declaracoes/altere-letras";
 import { Substitua } from "../declaracoes/substitua";
+import { Apare } from "../declaracoes/apare";
 import { Escreva } from "../declaracoes/escreva";
 import { Esvazie } from "../declaracoes/esvazie";
 import { Estrutura } from "../declaracoes/estrutura";
@@ -44,6 +45,7 @@ export interface VisitanteComumInterface {
     visitarDeclaracaoEncontre(declaracao: Encontre): Promise<any>;
     visitarDeclaracaoAltereLetras(declaracao: AltereLetras): Promise<any>;
     visitarDeclaracaoSubstitua(declaracao: Substitua): Promise<any>;
+    visitarDeclaracaoApare(declaracao: Apare): Promise<any>;
     visitarDeclaracaoEscreva(declaracao: Escreva): Promise<any>;
     visitarDeclaracaoEsvazie(declaracao: Esvazie): Promise<any>;
     visitarDeclaracaoEstrutura(declaracao: Estrutura): Promise<any>;
