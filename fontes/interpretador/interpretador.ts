@@ -18,6 +18,7 @@ import { Escreva } from "../declaracoes/escreva";
 import { Esvazie } from "../declaracoes/esvazie";
 import { Encontre } from "../declaracoes/encontre";
 import { AltereLetras } from "../declaracoes/altere-letras";
+import { Substitua } from "../declaracoes/substitua";
 import { Limpe } from "../declaracoes/limpe";
 import { Destrua } from "../declaracoes/destrua";
 import { Permute } from "../declaracoes/permute";
@@ -664,6 +665,38 @@ export class Interpretador implements VisitanteComumInterface {
         }
 
         await this.atribuirAoAlvo(declaracao.alvo, convertido, declaracao.linha);
+        return null;
+    }
+
+    async visitarDeclaracaoSubstitua(declaracao: Substitua): Promise<any> {
+        const texto = await this.avaliar(declaracao.texto);
+        if (typeof texto !== 'string') {
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `"${this.descrever(declaracao.texto)}" não é um texto, então não é possível substituir trechos nele.`,
+                declaracao.linha
+            );
+        }
+        const trecho = this.exigirTexto(await this.avaliar(declaracao.trecho), declaracao.trecho);
+        if (trecho === '') throw new ErroEmTempoDeExecucao(undefined, `O trecho a substituir não pode ser vazio.`, declaracao.linha);
+        const novo = this.exigirTexto(await this.avaliar(declaracao.novo), declaracao.novo);
+        if (declaracao.texto instanceof AcessoPossessivo) {
+            const dono = await this.avaliarDonoDoCampo(declaracao.texto);
+            this.exigirCampoAlteravel(declaracao.texto, dono, this.chaveCampo(dono, declaracao.texto.campo), 'alterado', declaracao.linha);
+        }
+
+        // Todas as ocorrências, da esquerda para a direita, sem diferenciar maiúsculas de minúsculas.
+        const onde = textoComparavel(texto, false);
+        const oque = textoComparavel(trecho, false);
+        let resultado = '';
+        let inicio = 0;
+        for (let indice = onde.indexOf(oque); indice >= 0; indice = onde.indexOf(oque, inicio)) {
+            resultado += texto.slice(inicio, indice) + novo;
+            inicio = indice + trecho.length;
+        }
+        resultado += texto.slice(inicio);
+
+        await this.atribuirAoAlvo(declaracao.texto, resultado, declaracao.linha);
         return null;
     }
 

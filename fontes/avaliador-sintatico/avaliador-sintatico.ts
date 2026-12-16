@@ -27,6 +27,7 @@ import { Acrescente, Anteponha, Classifique, Crie, Insira, Obtenha, Remova, Subd
 import { Esvazie } from "../declaracoes/esvazie";
 import { Encontre } from "../declaracoes/encontre";
 import { AltereLetras } from "../declaracoes/altere-letras";
+import { Substitua } from "../declaracoes/substitua";
 import { Limpe } from "../declaracoes/limpe";
 import { Destrua } from "../declaracoes/destrua";
 import { Permute } from "../declaracoes/permute";
@@ -393,6 +394,11 @@ export class AvaliadorSintatico {
      * Declarações terminam com "." ou, dentro do corpo de um "Se", com ";".
      * O tipo do terminador é guardado para que o corpo saiba onde termina.
      */
+    private fimDeDeclaracaoAtual(): boolean {
+        const simbolo = this.simboloAtual();
+        return simbolo === undefined || [tiposDeSimbolos.PONTO, tiposDeSimbolos.PONTO_E_VÍRGULA].includes(simbolo.tipo);
+    }
+
     private consumirFimDeDeclaracao(): Simbolo {
         if (this.verificarTipoSimboloAtual(tiposDeSimbolos.QUALIFICADOR)) {
             throw this.erro(
@@ -1610,6 +1616,63 @@ export class AvaliadorSintatico {
         throw this.erro(this.simboloAtual(), mensagemDeErro);
     }
 
+    /**
+     * Substitua [em <texto>] <trecho> [em|no|na <texto>] por|pelo|pela|com|usando <novo> [em|no|na <texto>].
+     * Sem um texto onde substituir, "Substitua a string por uma outra string." é uma atribuição,
+     * como na biblioteca original.
+     */
+    private declaracaoSubstitua(): Declaracao {
+        const verbo = this.avancarEDevolverAnterior();
+        const exemplo = `como em "Substitua "," na string por ";"."`;
+        const palavrasDeParadaAnteriores = this.palavrasDeParada;
+        // "em", "por", "pelo", "pela", "com" e "usando" encerram os nomes do trecho e do texto.
+        this.palavrasDeParada = new Set([...palavrasDeParadaAnteriores, 'em', 'por', 'pelo', 'pela', 'com', 'usando']);
+        try {
+            const ondeSubstituir = (): ReferenciaContexto | AcessoPossessivo | undefined => {
+                if (this.lexemaAtual() === 'em') {
+                    this.avancarEDevolverAnterior();
+                    return this.referencia(`Esperado o texto onde substituir após "em", ${exemplo}`);
+                }
+                if (this.verificarTipoSimboloAtual(tiposDeSimbolos.CONTRAÇÕES) && ['no', 'na', 'num', 'numa'].includes(this.lexemaAtual())) {
+                    return this.restoReferencia(this.avancarEDevolverAnterior());
+                }
+                return undefined;
+            };
+
+            let texto = ondeSubstituir();
+            const trecho = this.expressao(`Esperado o trecho a substituir após "${verbo.lexema}", ${exemplo}`);
+            let novo: Construto | undefined;
+            while (!this.fimDeDeclaracaoAtual()) {
+                if (!texto && (texto = ondeSubstituir())) continue;
+                if (!novo && ['por', 'com', 'usando'].includes(this.lexemaAtual())) {
+                    const preposicao = this.avancarEDevolverAnterior();
+                    novo = this.expressao(`Esperado o novo trecho após "${preposicao.lexema}", ${exemplo}`);
+                    continue;
+                }
+                if (!novo && ['pelo', 'pela'].includes(this.lexemaAtual())) {
+                    // "pelo separador novo": "por" contraído com o artigo.
+                    const contracao = this.avancarEDevolverAnterior();
+                    novo = this.continuarExpressao(this.restoReferencia(contracao), `Esperado o novo trecho após "${contracao.lexema}", ${exemplo}`, false);
+                    continue;
+                }
+                throw this.erro(this.simboloAtual(), novo
+                    ? `Esperado "em", "no" ou "na" e o texto onde substituir, ${exemplo}`
+                    : `Esperado "por" e o novo trecho, ${exemplo}`);
+            }
+
+            if (!novo) throw this.erro(this.simboloAtual(), `Esperado "por" e o novo trecho, ${exemplo}`);
+            this.consumirFimDeDeclaracao();
+            if (texto) return new Substitua(verbo.linha, texto, trecho, novo);
+
+            if (trecho instanceof ReferenciaContexto || trecho instanceof AcessoPossessivo) {
+                return new Atribua(verbo.linha, novo, trecho);
+            }
+            throw this.erro(verbo, `Diga em que texto substituir, ${exemplo}`);
+        } finally {
+            this.palavrasDeParada = palavrasDeParadaAnteriores;
+        }
+    }
+
     /** Se a declaração atual termina com "maiúsculas" ou "minúsculas", como em "Mude a string para maiúsculas." */
     private terminaComCaixaDeLetras(): boolean {
         let indice = this.atual;
@@ -1723,7 +1786,7 @@ export class AvaliadorSintatico {
      * O comando é guardado para ser executado se nenhuma rotina aceitar os tipos dos argumentos.
      */
     private alternativaNativa(inicio: number, verbo: string): Declaracao | undefined {
-        if (!['converta', 'crie', 'acrescente', 'anteponha', 'remova', 'insira', 'esvazie', 'limpe', 'destrua', 'obtenha', 'classifique', 'subdivida', 'encontre', 'permute', 'uppercase', 'lowercase', 'capitalize', ...verbosComEm, ...verbosComPara, 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
+        if (!['converta', 'crie', 'acrescente', 'anteponha', 'remova', 'insira', 'esvazie', 'limpe', 'destrua', 'obtenha', 'classifique', 'subdivida', 'encontre', 'permute', 'uppercase', 'lowercase', 'capitalize', 'substitua', ...verbosComEm, ...verbosComPara, 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
             return undefined;
         }
 
@@ -1780,6 +1843,7 @@ export class AvaliadorSintatico {
                 if (verbo === 'encontre') return this.declaracaoEncontre();
                 if (verbo === 'permute') return this.declaracaoPermute();
                 if (verbo in verbosDeLetras) return this.declaracaoAltereLetras();
+                if (verbo === 'substitua') return this.declaracaoSubstitua();
                 if ([...verbosComEm, ...verbosComPara].includes(verbo) && this.terminaComCaixaDeLetras()) {
                     return this.declaracaoAltereLetras();
                 }
