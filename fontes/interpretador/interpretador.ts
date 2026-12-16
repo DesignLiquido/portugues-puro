@@ -9,6 +9,7 @@ import { ReferenciaContexto } from "../construtos/referencia-contexto";
 import { Unario } from "../construtos/unario";
 import { QuantidadeComUnidade } from "../construtos/quantidade-com-unidade";
 import { FracaoLiteral } from "../construtos/fracao-literal";
+import { TalComo } from "../construtos/tal-como";
 import { Atribua } from "../declaracoes/atribua";
 import { Axioma } from "../declaracoes/axioma";
 import { CandidatoChamada, Chamada } from "../declaracoes/chamada";
@@ -563,6 +564,18 @@ export class Interpretador implements VisitanteComumInterface {
         const esquerda = this.exigirNumero(await this.avaliar(expressao.esquerda), expressao.esquerda, expressao.operador);
         const direita = this.exigirNumero(await this.avaliar(expressao.direita), expressao.direita, expressao.operador);
         return this.calcular(expressao.operador, esquerda, direita, expressao.linha);
+    }
+
+    async visitarExpressaoTalComo(expressao: TalComo): Promise<any> {
+        const valor = await this.avaliar(expressao.valor);
+        const tipo = this.tipos.resolverPorPrefixo(expressao.tipo);
+        if (!tipo) {
+            throw new ErroEmTempoDeExecucao(undefined, `O tipo "${expressao.tipo}" de "tal como" não foi definido.`, expressao.linha);
+        }
+
+        const tipoDoValor = valor !== null && typeof valor === 'object' ? valor[TIPO_ESTRUTURA] : undefined;
+        if (!tipoDoValor || tipoDoValor === tipo.nome || !this.estruturasAparentadas(tipoDoValor, tipo.nome)) return valor;
+        return this.copiarPorPosicao(valor, tipo.nome);
     }
 
     async visitarExpressaoFracaoLiteral(expressao: FracaoLiteral): Promise<any> {

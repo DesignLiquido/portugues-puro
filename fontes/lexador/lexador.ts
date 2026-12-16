@@ -193,6 +193,7 @@ export class Lexador {
      * Hífens, barras e "+" entre letras também fazem parte dela, como no original:
      * "código-fonte", "palavra-passe", "entrada/saída", "twips/pixel".
      * Com espaços ou números ao redor, continuam sendo sinais: "- 1", "o número / 2", "1/2", "3+1/2".
+     * Uma letra seguida de barra e espaço é uma abreviação: "s/" (sem), "c/" (com).
      */
     private identificarPalavraChave(): void {
         while (true) {
@@ -208,6 +209,13 @@ export class Lexador {
             }
             // "gdi+": um "+" no fim da palavra também faz parte dela.
             if (caractere === '+' && !this.éAlfabetoOuDigito(seguinte) && !this.éSimboloDePalavra(seguinte)) {
+                this.avançarNaLinha();
+                continue;
+            }
+
+            // "s/", "c/": abreviações de uma letra, como "designador s/ barra invertida" (sem).
+            if (caractere === '/' && this.atual - this.inicioSimbolo === 1 && this.éAlfabeto(this.codigo[this.linha][this.inicioSimbolo]) &&
+                (seguinte === undefined || seguinte === ' ' || seguinte === '\t')) {
                 this.avançarNaLinha();
                 continue;
             }

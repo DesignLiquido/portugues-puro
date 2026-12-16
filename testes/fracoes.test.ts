@@ -110,6 +110,20 @@ describe('Frações literais', () => {
         expect(saidas[2]).not.toMatch(/número de cima/);
     });
 
+    it('"ou" entre campos sobrepõe o campo ao anterior, ou ao campo indicado por "sob"', async () => {
+        await executar([
+            'Uma variável é uma estrutura com',
+            '  Um número denominado endereço ou',
+            '  Um número denominado deslocamento,',
+            '  Um número denominado contagem ou um número denominado total sob o endereço.',
+            'Atribua 7 ao endereço duma variável.',
+            'Escreva o deslocamento desta variável.',
+            'Escreva o total desta variável.',
+        ]);
+        expect(interpretador.erros).toEqual([]);
+        expect(saidas).toEqual(['7', '7']);
+    });
+
     it('Recusa usar um campo sobreposto de outro tipo', async () => {
         await executar([
             'Uma coordenada é um número.',

@@ -16,9 +16,13 @@ export type ValorLiteral = number | string | number[] | string[] | Fração | Nu
 export class Literal extends Construto {
     valor: ValorLiteral;
 
-    constructor(simboloLiteral: Simbolo) {
+    /**
+     * @param simboloLiteral O símbolo do literal.
+     * @param valor O valor, quando não é o literal do símbolo: `null` para "nil".
+     */
+    constructor(simboloLiteral: Simbolo, valor: ValorLiteral = simboloLiteral.literal) {
         super(simboloLiteral.linha);
-        this.valor = simboloLiteral.literal; // Atribui o valor do literal ao atributo valor.
+        this.valor = valor;
     }
 
     async aceitar(visitante: VisitanteComumInterface): Promise<any> {

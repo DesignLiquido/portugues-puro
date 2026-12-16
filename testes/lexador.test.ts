@@ -198,6 +198,13 @@ describe('Lexador', () => {
                 expect(lexemas('Delete+Enter').map(([lexema]) => lexema)).toEqual(['Delete+Enter']);
                 expect(lexemas('3+1/2').map(([lexema]) => lexema)).toEqual(['3+1/2']);
             });
+
+            it('Uma letra seguida de "/" e espaço é uma abreviação: "s/", "c/"', () => {
+                expect(lexemas('o nome s/ extensão').map(([lexema]) => lexema)).toEqual(['o', 'nome', 's/', 'extensão']);
+                expect(lexemas('compatível c/ o DOS').map(([lexema]) => lexema)).toEqual(['compatível', 'c/', 'o', 'DOS']);
+                expect(lexemas('o x / 2').map(([lexema]) => lexema)).toEqual(['o', 'x', '/', '2']);
+                expect(lexemas('o x/2').map(([lexema]) => lexema)).toEqual(['o', 'x', '/', '2']);
+            });
         });
     });    
 });

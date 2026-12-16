@@ -6,4 +6,5 @@ export * from './fracao-literal';
 export * from './literal';
 export * from './quantidade-com-unidade';
 export * from './referencia-contexto';
+export * from './tal-como';
 export * from './unario';

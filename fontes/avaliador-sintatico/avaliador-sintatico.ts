@@ -5,6 +5,7 @@ import { Condicao, OperadorCondicao } from "../construtos/condicao";
 import { Construto } from "../construtos/construto";
 import { QuantidadeComUnidade } from "../construtos/quantidade-com-unidade";
 import { FracaoLiteral } from "../construtos/fracao-literal";
+import { TalComo } from "../construtos/tal-como";
 import { Literal } from "../construtos/literal";
 import { ReferenciaContexto } from "../construtos/referencia-contexto";
 import { Unario } from "../construtos/unario";
@@ -47,6 +48,15 @@ import { Preserve } from "../declaracoes/preserve";
  * como em "cursor da coluna" ou "caixa de texto".
  */
 const possessivos = ['desta', 'deste', 'destas', 'destes', 'dessa', 'desse', 'dessas', 'desses'];
+
+/** O ponteiro nulo do original, que vale um valor inexistente: "usando nil", "usando nulo". */
+const literaisNulos = ['nil', 'nulo'];
+
+/**
+ * Possessivos com artigo indefinido: "o número Y DUM par de números" é o número Y de um par de números
+ * novo, como "um par de números" introduz um conceito novo. O valor é o artigo que o dono recebe.
+ */
+const possessivosIndefinidos: { [contracao: string]: string } = { dum: 'um', duma: 'uma', duns: 'uns', dumas: 'umas' };
 
 const artigosEPronomes = [
     tiposDeSimbolos.ARTIGOS_DEFINIDOS,
@@ -171,6 +181,12 @@ const contracoes: { [contracao: string]: [string, string] } = {
     no: ['em', 'o'], na: ['em', 'a'], nos: ['em', 'os'], nas: ['em', 'as'],
     pelo: ['por', 'o'], pela: ['por', 'a'], pelos: ['por', 'os'], pelas: ['por', 'as'],
     dum: ['de', 'um'], duma: ['de', 'uma'], num: ['em', 'um'], numa: ['em', 'uma'],
+
+    // "o x DESSA caixa" corresponde a "o x DE uma caixa" no cabeçalho.
+    desta: ['de', 'esta'], deste: ['de', 'este'], destas: ['de', 'estas'], destes: ['de', 'estes'],
+    dessa: ['de', 'essa'], desse: ['de', 'esse'], dessas: ['de', 'essas'], desses: ['de', 'esses'],
+    nesta: ['em', 'esta'], neste: ['em', 'este'], nestas: ['em', 'estas'], nestes: ['em', 'estes'],
+    nessa: ['em', 'essa'], nesse: ['em', 'esse'], nessas: ['em', 'essas'], nesses: ['em', 'esses'],
 };
 
 /**
@@ -330,7 +346,8 @@ export class AvaliadorSintatico {
         }
 
         const seguinte = this.simboloSeguinte();
-        return seguinte !== undefined && iniciosDeValor.includes(seguinte.tipo);
+        return seguinte !== undefined &&
+            (iniciosDeValor.includes(seguinte.tipo) || (seguinte.tipo === tiposDeSimbolos.IDENTIFICADOR && literaisNulos.includes(seguinte.lexema.toLowerCase())));
     }
 
     /**
@@ -341,6 +358,11 @@ export class AvaliadorSintatico {
      * @returns O operador e a quantidade de símbolos que ele ocupa, ou `undefined`.
      */
     private operadorAritmeticoAtual(): { operador: OperadorAritmetico, simbolos: number, contraido?: boolean } | undefined {
+        // "o tamanho / a altura": a barra entre valores divide.
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.BARRA)) {
+            const depoisDaBarra = this.simboloSeguinte();
+            return depoisDaBarra !== undefined && iniciosDeValor.includes(depoisDaBarra.tipo) ? { operador: 'dividido por', simbolos: 1 } : undefined;
+        }
         if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR)) return undefined;
 
         const lexema = this.lexemaAtual();
@@ -366,6 +388,13 @@ export class AvaliadorSintatico {
             return { operador: 'dividido por', simbolos: 2 };
         }
 
+        // "dividido pelo denominador": a contração faz o papel de "por" e do artigo da referência seguinte.
+        if (['dividido', 'dividida', 'divididos', 'divididas'].includes(lexema) &&
+            ['pelo', 'pela', 'pelos', 'pelas'].includes(seguinte?.lexema.toLowerCase()) &&
+            this.simbolos[this.atual + 2]?.tipo === tiposDeSimbolos.IDENTIFICADOR) {
+            return { operador: 'dividido por', simbolos: 1, contraido: true };
+        }
+
         return undefined;
     }
 
@@ -389,11 +418,14 @@ export class AvaliadorSintatico {
      */
     private nomeComposto(pararEmConjuncao: boolean = false): Simbolo[] {
         const palavras: Simbolo[] = [];
-        while (this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR)) {
+        // "estrutura" é palavra reservada, mas pode continuar um nome: "um campo de estrutura".
+        while (this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR) ||
+            (palavras.length > 0 && this.verificarTipoSimboloAtual(tiposDeSimbolos.ESTRUTURA))) {
             if (pararEmConjuncao && this.simboloAtualEConjuncaoSeparadora()) break;
             if (this.operadorAritmeticoAtual()) break;
             if (palavras.length > 0 && this.verboDeCondicaoDeTextoAtual()) break;
             if (palavras.length > 0 && this.palavrasDeParada.has(this.lexemaAtual())) break;
+            if (palavras.length > 0 && this.simboloAtualETalComo()) break;
             palavras.push(this.avancarEDevolverAnterior());
         }
 
@@ -441,6 +473,18 @@ export class AvaliadorSintatico {
             return new AcessoPossessivo(linha, artigo, palavras, dono);
         }
 
+        // "dum" só é possessivo quando não separa dois argumentos de uma chamada, como em
+        // "a magnitude DE UM conjunto", em que o cabeçalho espera "de" depois do parâmetro.
+        const contracao = this.lexemaAtual();
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.CONTRAÇÕES) && contracao in possessivosIndefinidos && !this.palavrasDeParada.has(contracao)) {
+            const simboloContracao = this.avancarEDevolverAnterior();
+            const artigoDoDono = new Simbolo(
+                tiposDeSimbolos.ARTIGOS_INDEFINIDOS, possessivosIndefinidos[contracao], null, simboloContracao.linha, simboloContracao.coluna
+            );
+            const dono = this.restoReferencia(artigoDoDono, pararEmConjuncao);
+            return new AcessoPossessivo(linha, artigo, palavras, dono);
+        }
+
         if (this.simboloAtualEDenominado()) {
             const simboloDenominado = this.avancarEDevolverAnterior();
             const nome = this.nomeCompostoObrigatorio(`Esperado um nome após "${simboloDenominado.lexema}".`, pararEmConjuncao);
@@ -483,14 +527,44 @@ export class AvaliadorSintatico {
     }
 
     private simboloAtualIniciaValor(): boolean {
-        return this.verificarTipoSimboloAtualEUmDe(iniciosDeValor);
+        return this.verificarTipoSimboloAtualEUmDe(iniciosDeValor) ||
+            (this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR) && literaisNulos.includes(this.lexemaAtual()));
+    }
+
+    /** Se o símbolo atual começa "tal como um <tipo>". */
+    private simboloAtualETalComo(): boolean {
+        return this.lexemaAtual() === 'tal' && this.lexemaEm(this.atual + 1) === 'como' &&
+            this.simbolos[this.atual + 2]?.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS;
+    }
+
+    /**
+     * Um termo, seguido ou não de "tal como um <tipo>": "a caixa arredondada tal como uma caixa".
+     */
+    private termo(mensagemDeErro: string, pararEmConjuncao: boolean): Construto {
+        return this.sufixoTalComo(this.termoSimples(mensagemDeErro, pararEmConjuncao), pararEmConjuncao);
+    }
+
+    /**
+     * Consome "tal como um <tipo>", se houver, e envolve o valor num {@link TalComo}.
+     * @param valor O valor a ser visto como o tipo.
+     * @param pararEmConjuncao Se o nome do tipo para numa conjunção separadora.
+     * @returns O próprio valor, se não houver "tal como", ou o {@link TalComo}.
+     */
+    private sufixoTalComo(valor: Construto, pararEmConjuncao: boolean): Construto {
+        if (!this.simboloAtualETalComo()) return valor;
+
+        const tal = this.avancarEDevolverAnterior();
+        this.avancarEDevolverAnterior();
+        const artigo = this.avancarEDevolverAnterior();
+        const tipo = this.nomeCompostoObrigatorio(`Esperado um tipo após "${tal.lexema} como ${artigo.lexema}", como em "tal como uma caixa".`, pararEmConjuncao);
+        return new TalComo(tal.linha, valor, this.juntarNome(tipo));
     }
 
     /**
      * Um termo de uma expressão: literal, "sim"/"não", referência ao contexto,
      * ou qualquer um destes precedido do sinal negativo.
      */
-    private termo(mensagemDeErro: string, pararEmConjuncao: boolean): Construto {
+    private termoSimples(mensagemDeErro: string, pararEmConjuncao: boolean): Construto {
         if (this.verificarTipoSimboloAtual(tiposDeSimbolos.SUBTRAÇÃO)) {
             const sinal = this.avancarEDevolverAnterior();
             return new Unario(sinal.linha, this.termo(mensagemDeErro, pararEmConjuncao));
@@ -522,6 +596,10 @@ export class AvaliadorSintatico {
 
         if (this.verificarTipoSimboloAtual(tiposDeSimbolos.LÓGICOS)) {
             return this.literalLogico();
+        }
+
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR) && literaisNulos.includes(this.lexemaAtual())) {
+            return new Literal(this.avancarEDevolverAnterior(), null);
         }
 
         return this.referencia(mensagemDeErro, pararEmConjuncao);
@@ -655,9 +733,12 @@ export class AvaliadorSintatico {
             `Esperado "para", "ao" ou "à" após o valor em "Atribua". Ex.: "Atribua 1 para um número." ou "Atribua 1 ao número."`
         );
 
+        // Atribua o byte à cifra binária tal como um byte. -> o valor é convertido ao tipo indicado.
+        const valorConvertido = this.sufixoTalComo(valor, false);
+
         this.consumirFimDeDeclaracao();
 
-        return new Atribua(simboloInicial.linha, valor, alvo);
+        return new Atribua(simboloInicial.linha, valorConvertido, alvo);
     }
 
     /**
@@ -803,21 +884,29 @@ export class AvaliadorSintatico {
     /**
      * Campos separados por vírgulas e pela conjunção "e":
      * "um X, um Y e uma altura", "um X, um Y, e uma altura".
+     * "ou" separa alternativas que ocupam o mesmo lugar: em "um endereço ou um deslocamento",
+     * o deslocamento fica sob o endereço, a menos que o campo diga sob qual campo fica.
      */
     private camposEstrutura(): CampoEstrutura[] {
         const campos: CampoEstrutura[] = [this.campoEstrutura()];
 
         while (true) {
+            let alternativa = false;
             if (this.verificarTipoSimboloAtual(tiposDeSimbolos.VÍRGULA)) {
                 this.avancarEDevolverAnterior();
                 if (this.simboloAtualEConjuncaoSeparadora()) this.avancarEDevolverAnterior();
             } else if (this.simboloAtualEConjuncaoSeparadora()) {
                 this.avancarEDevolverAnterior();
+            } else if (this.lexemaAtual() === 'ou' && this.simboloSeguinte()?.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS) {
+                this.avancarEDevolverAnterior();
+                alternativa = true;
             } else {
                 break;
             }
 
-            campos.push(this.campoEstrutura());
+            const campo = this.campoEstrutura();
+            if (alternativa && campo.sob === undefined) campo.sob = campos[campos.length - 1].nome;
+            campos.push(campo);
         }
 
         return campos;
@@ -831,9 +920,10 @@ export class AvaliadorSintatico {
             this.consumir(tiposDeSimbolos.ARTIGOS_INDEFINIDOS, `Esperado "um", "uma" ou uma quantidade no início do campo de estrutura.`);
         }
 
-        // "sob" encerra o nome do campo: "um número denominado número de cima sob o numerador".
+        // "sob" e "ou" encerram o nome do campo: "um número denominado número de cima sob o numerador",
+        // "um número denominado endereço ou um número denominado deslocamento".
         const palavrasDeParadaAnteriores = this.palavrasDeParada;
-        this.palavrasDeParada = new Set([...palavrasDeParadaAnteriores, 'sob']);
+        this.palavrasDeParada = new Set([...palavrasDeParadaAnteriores, 'sob', 'ou']);
         let campo: CampoEstrutura;
         try {
             const palavras = this.nomeCompostoObrigatorio(`Esperado o nome do campo de estrutura.`, true);
@@ -1227,6 +1317,10 @@ export class AvaliadorSintatico {
         // Se o nome começa por um tipo conhecido, o parâmetro termina no tipo:
         // em "uma caixa dentro de uma segunda caixa", os parâmetros são "caixa" e "segunda caixa",
         // e "dentro de" são palavras fixas.
+        // Se o nome termina numa conjunção, ele não leva a outro parâmetro e fica inteiro:
+        // em "umas linhas de texto selecionadas e umas segundas linhas de texto", o parâmetro
+        // é "linhas de texto selecionadas", e não "linhas de texto".
+        if (this.simboloAtualEConjuncaoSeparadora()) return palavras;
         const tamanho = this.tamanhoDoTipoNoInicio(palavras.map(p => p.lexema.toLowerCase()));
         if (tamanho > 0 && tamanho < palavras.length) {
             this.atual -= palavras.length - tamanho;
@@ -1284,7 +1378,8 @@ export class AvaliadorSintatico {
 
             const palavras: string[] = [];
             let atual = indice + 1;
-            while (this.simbolos[atual]?.tipo === tiposDeSimbolos.IDENTIFICADOR) {
+            while (this.simbolos[atual]?.tipo === tiposDeSimbolos.IDENTIFICADOR ||
+                (palavras.length > 0 && this.simbolos[atual]?.tipo === tiposDeSimbolos.ESTRUTURA)) {
                 palavras.push(this.lexemaEm(atual));
                 atual++;
             }
