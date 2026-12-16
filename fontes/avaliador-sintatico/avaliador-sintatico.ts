@@ -23,7 +23,7 @@ import { ErroAvaliadorSintatico } from "./erro-avaliador-sintatico";
 
 import tiposDeSimbolos from "../tipos-de-simbolos";
 import { distintivos, pluraisDoTipo } from "../interpretador/registro-tipos";
-import { Acrescente, Crie, Remova } from "../declaracoes/listas";
+import { Acrescente, Crie, Insira, Remova } from "../declaracoes/listas";
 
 /**
  * Contrações que indicam posse: "a largura DESTA caixa".
@@ -62,10 +62,11 @@ const operadoresDeUmaPalavra: { [lexema: string]: OperadorAritmetico } = {
 const operadoresDeConcatenacao = ['junto', 'juntamente', 'seguido', 'seguida', 'acompanhado', 'acompanhada'];
 
 /**
- * Contrações de "de" com artigo que, depois de um operador de concatenação,
- * servem de artigo à referência seguinte: "seguido DO nome", "junto DA cidade".
+ * Contrações de "de" com artigo que servem de artigo à referência seguinte,
+ * depois de um operador de concatenação ("seguido DO nome", "junto DA cidade")
+ * ou de "antes" ("antes DO segundo vértice").
  */
-const contracoesDeConcatenacao = ['do', 'da', 'dos', 'das', 'dum', 'duma'];
+const contracoesDeDeComArtigo = ['do', 'da', 'dos', 'das', 'dum', 'duma'];
 
 /** Declarações permitidas no corpo de um "Se". */
 const declaracoesPermitidasEmCondicao = [
@@ -255,7 +256,7 @@ export class AvaliadorSintatico {
                 return { operador: 'junto com', simbolos: 2 };
             }
             // A contração faz o papel de artigo da referência seguinte, que começa por um nome.
-            if (contracoesDeConcatenacao.includes(preposicao) && depois?.tipo === tiposDeSimbolos.IDENTIFICADOR) {
+            if (contracoesDeDeComArtigo.includes(preposicao) && depois?.tipo === tiposDeSimbolos.IDENTIFICADOR) {
                 return { operador: 'junto com', simbolos: 1, contraido: true };
             }
         }
@@ -1261,6 +1262,64 @@ export class AvaliadorSintatico {
         return new Acrescente(verbo.linha, valor, alvo);
     }
 
+    /**
+     * Insira <expressão> para|ao|à|aos|às <lista> antes de|do|dessa... <item>.
+     * Insira <expressão> para|ao|à|aos|às <lista> após|depois de <item>.
+     */
+    private declaracaoInsira(): Insira {
+        const verbo = this.avancarEDevolverAnterior();
+        const palavrasDeParadaAnteriores = this.palavrasDeParada;
+        // "antes", "após" e "depois" encerram os nomes do item e da lista.
+        this.palavrasDeParada = new Set([...palavrasDeParadaAnteriores, 'antes', 'após', 'depois']);
+        try {
+            const valor = this.expressao(`Esperado o item a inserir após "${verbo.lexema}".`);
+            const alvo = this.destinoAposPara(
+                `Esperado "para", "ao", "à", "aos" ou "às" após o item em "${verbo.lexema}". ` +
+                `Ex.: "Insira o vértice aos vértices após o segundo vértice."`
+            );
+
+            const exemplo = `Esperado "antes de" ou "após" e um item da lista, como em "antes do segundo vértice" ou "após o segundo vértice".`;
+            if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR)) throw this.erro(this.simboloAtual(), exemplo);
+
+            const palavra = this.lexemaAtual();
+            let posicao: 'antes' | 'após';
+            if (palavra === 'após') {
+                this.avancarEDevolverAnterior();
+                posicao = 'após';
+            } else if (palavra === 'antes' || palavra === 'depois') {
+                this.avancarEDevolverAnterior();
+                posicao = palavra === 'antes' ? 'antes' : 'após';
+            } else {
+                throw this.erro(this.simboloAtual(), exemplo);
+            }
+
+            const referencia = palavra === 'após' ? this.referencia(exemplo) : this.referenciaAposDe(exemplo);
+            this.consumirFimDeDeclaracao();
+            return new Insira(verbo.linha, valor, alvo, posicao, referencia);
+        } finally {
+            this.palavrasDeParada = palavrasDeParadaAnteriores;
+        }
+    }
+
+    /**
+     * Uma referência depois de "de": "de o item", ou com a preposição contraída
+     * com o artigo ou o pronome: "do item", "da página", "dessa página", "deste vértice".
+     */
+    private referenciaAposDe(mensagemDeErro: string): ReferenciaContexto | AcessoPossessivo {
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR) && this.lexemaAtual() === 'de') {
+            this.avancarEDevolverAnterior();
+            return this.referencia(mensagemDeErro);
+        }
+
+        const contraida = this.verificarTipoSimboloAtual(tiposDeSimbolos.CONTRAÇÕES) ||
+            (this.verificarTipoSimboloAtual(tiposDeSimbolos.IDENTIFICADOR) && contracoesDeDeComArtigo.includes(this.lexemaAtual()));
+        if (contraida && /^d/.test(this.lexemaAtual())) {
+            return this.restoReferencia(this.avancarEDevolverAnterior());
+        }
+
+        throw this.erro(this.simboloAtual(), mensagemDeErro);
+    }
+
     /** Remova <expressão> desde <referência>. */
     private declaracaoRemova(): Remova {
         const verbo = this.avancarEDevolverAnterior();
@@ -1299,7 +1358,7 @@ export class AvaliadorSintatico {
      * O comando é guardado para ser executado se nenhuma rotina aceitar os tipos dos argumentos.
      */
     private alternativaNativa(inicio: number, verbo: string): Declaracao | undefined {
-        if (!['crie', 'acrescente', 'remova', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
+        if (!['crie', 'acrescente', 'remova', 'insira', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
             return undefined;
         }
 
@@ -1345,6 +1404,7 @@ export class AvaliadorSintatico {
                 if (verbo === 'crie') return this.declaracaoCrie();
                 if (verbo === 'acrescente') return this.declaracaoAcrescente();
                 if (verbo === 'remova') return this.declaracaoRemova();
+                if (verbo === 'insira') return this.declaracaoInsira();
                 throw this.erro(
                     this.simbolos[this.atual],
                     `Declaração não reconhecida iniciada por "${this.simbolos[this.atual].lexema}": ` +

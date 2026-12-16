@@ -83,11 +83,12 @@ export const TIPO_ESTRUTURA = Symbol('tipo da estrutura');
 
 /**
  * Palavras que distinguem conceitos do mesmo tipo e não fazem parte do nome do tipo:
- * "um segundo número" e "um outro número" são números.
+ * "um segundo número", "um outro número" e "um novo número" são números.
  */
-export const distintivos = new Set([
-    'segundo', 'segunda', 'terceiro', 'terceira', 'quarto', 'quarta', 'quinto', 'quinta', 'outro', 'outra'
-]);
+export const distintivos = new Set(
+    ['segundo', 'segunda', 'terceiro', 'terceira', 'quarto', 'quarta', 'quinto', 'quinta', 'outro', 'outra', 'novo', 'nova']
+        .flatMap(palavra => [palavra, palavra + 's']) // "umas outras abas"
+);
 
 /**
  * Guarda os tipos conhecidos pelo interpretador: os primitivos e os

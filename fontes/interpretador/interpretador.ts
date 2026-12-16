@@ -14,7 +14,7 @@ import { Declaracao } from "../declaracoes/declaracao";
 import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
 import { Estrutura } from "../declaracoes/estrutura";
-import { Acrescente, Crie, Remova } from "../declaracoes/listas";
+import { Acrescente, Crie, Insira, Remova } from "../declaracoes/listas";
 import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
 import { DefinicaoRotina } from "../declaracoes/rotina";
 import { Se } from "../declaracoes/se";
@@ -370,6 +370,19 @@ export class Interpretador implements VisitanteComumInterface {
         );
     }
 
+    /** Um item só pode estar em uma lista de cada vez. */
+    private exigirItemLivre(valor: any, construto: Construto, linha: number): void {
+        if (!valor[LISTA_DONA]) return;
+
+        const descricao = this.descrever(construto);
+        throw new ErroEmTempoDeExecucao(
+            undefined,
+            `"${descricao}" já está em uma lista. Remova-o antes com "Remova", ` +
+            `ou monte um item novo com "Crie".`,
+            linha
+        );
+    }
+
     async visitarDeclaracaoCrie(declaracao: Crie): Promise<any> {
         const alvo = declaracao.alvo;
         let tipo: string | undefined;
@@ -408,26 +421,73 @@ export class Interpretador implements VisitanteComumInterface {
         const item = this.exigirLista(destino, declaracao.alvo, 'acrescente');
         this.exigirItem(valor, declaracao.valor, item, 'acrescente');
 
-        if (valor[LISTA_DONA]) {
-            const descricao = this.descrever(declaracao.valor);
+        this.exigirItemLivre(valor, declaracao.valor, declaracao.linha);
+
+        this.ligar(destino, item, valor, destino[`último ${item}`], undefined);
+        return null;
+    }
+
+    /**
+     * Liga um item a uma lista entre dois itens vizinhos (`undefined` nas pontas).
+     */
+    private ligar(lista: any, item: string, novo: any, anterior: any, proximo: any): void {
+        novo[`${item} anterior`] = anterior;
+        novo[`próximo ${item}`] = proximo;
+        if (anterior) anterior[`próximo ${item}`] = novo; else lista[`primeiro ${item}`] = novo;
+        if (proximo) proximo[`${item} anterior`] = novo; else lista[`último ${item}`] = novo;
+        novo[LISTA_DONA] = lista;
+    }
+
+    /** Desliga um item da lista em que está, religando os seus vizinhos. */
+    private desligar(lista: any, item: string, valor: any): void {
+        const anterior = valor[`${item} anterior`];
+        const proximo = valor[`próximo ${item}`];
+        if (anterior) anterior[`próximo ${item}`] = proximo; else lista[`primeiro ${item}`] = proximo;
+        if (proximo) proximo[`${item} anterior`] = anterior; else lista[`último ${item}`] = anterior;
+        valor[`${item} anterior`] = undefined;
+        valor[`próximo ${item}`] = undefined;
+        delete valor[LISTA_DONA];
+    }
+
+    async visitarDeclaracaoInsira(declaracao: Insira): Promise<any> {
+        const lista = await this.avaliar(declaracao.alvo);
+        const item = this.exigirLista(lista, declaracao.alvo, 'insira');
+        const valor = await this.avaliar(declaracao.valor);
+        const referencia = await this.avaliar(declaracao.referencia);
+
+        this.exigirItem(referencia, declaracao.referencia, item, 'insira');
+        if (referencia[LISTA_DONA] !== lista) {
             throw new ErroEmTempoDeExecucao(
                 undefined,
-                `"${descricao}" já está em uma lista. Remova-o antes com "Remova", ` +
-                `ou use "Crie um ${descricao}." para montar um item novo.`,
+                `"${this.descrever(declaracao.referencia)}" não está em "${this.descrever(declaracao.alvo)}", ` +
+                `então não é possível inserir ${declaracao.posicao === 'antes' ? 'antes' : 'depois'} dele.`,
                 declaracao.linha
             );
         }
 
-        const ultimo = destino[`último ${item}`];
-        valor[`${item} anterior`] = ultimo;
-        valor[`próximo ${item}`] = undefined;
-        if (ultimo) {
-            ultimo[`próximo ${item}`] = valor;
+        // "Insira as páginas copiadas às páginas antes dessa página.": todos os itens
+        // da outra lista passam para esta, na mesma ordem, e a outra lista fica vazia.
+        let novos: any[];
+        if (this.tipos.itemDaLista(valor?.[TIPO_ESTRUTURA]) === item) {
+            if (valor === lista) {
+                throw new ErroEmTempoDeExecucao(undefined, `Uma lista não pode ser inserida em si mesma.`, declaracao.linha);
+            }
+            novos = [];
+            for (let atual = valor[`primeiro ${item}`]; atual; atual = valor[`primeiro ${item}`]) {
+                this.desligar(valor, item, atual);
+                novos.push(atual);
+            }
         } else {
-            destino[`primeiro ${item}`] = valor;
+            this.exigirItem(valor, declaracao.valor, item, 'insira');
+            this.exigirItemLivre(valor, declaracao.valor, declaracao.linha);
+            novos = [valor];
         }
-        destino[`último ${item}`] = valor;
-        valor[LISTA_DONA] = destino;
+
+        let anterior = declaracao.posicao === 'antes' ? referencia[`${item} anterior`] : referencia;
+        for (const novo of novos) {
+            this.ligar(lista, item, novo, anterior, anterior ? anterior[`próximo ${item}`] : lista[`primeiro ${item}`]);
+            anterior = novo;
+        }
         return null;
     }
 
@@ -445,13 +505,7 @@ export class Interpretador implements VisitanteComumInterface {
             );
         }
 
-        const anterior = valor[`${item} anterior`];
-        const proximo = valor[`próximo ${item}`];
-        if (anterior) anterior[`próximo ${item}`] = proximo; else lista[`primeiro ${item}`] = proximo;
-        if (proximo) proximo[`${item} anterior`] = anterior; else lista[`último ${item}`] = anterior;
-        valor[`${item} anterior`] = undefined;
-        valor[`próximo ${item}`] = undefined;
-        delete valor[LISTA_DONA];
+        this.desligar(lista, item, valor);
         return null;
     }
 

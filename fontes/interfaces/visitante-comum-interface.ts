@@ -12,7 +12,7 @@ import { Itere, Pare, Reitere, Retorne } from "../declaracoes/controle-fluxo";
 import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
 import { Estrutura } from "../declaracoes/estrutura";
-import { Acrescente, Crie, Remova } from "../declaracoes/listas";
+import { Acrescente, Crie, Insira, Remova } from "../declaracoes/listas";
 import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
 import { DefinicaoRotina } from "../declaracoes/rotina";
 import { Se } from "../declaracoes/se";
@@ -31,6 +31,7 @@ export interface VisitanteComumInterface {
     visitarDeclaracaoEscreva(declaracao: Escreva): Promise<any>;
     visitarDeclaracaoEstrutura(declaracao: Estrutura): Promise<any>;
     visitarDeclaracaoOperacaoAritmetica(declaracao: OperacaoAritmetica): Promise<any>;
+    visitarDeclaracaoInsira(declaracao: Insira): Promise<any>;
     visitarDeclaracaoItere(declaracao: Itere): Promise<any>;
     visitarDeclaracaoPare(declaracao: Pare): Promise<any>;
     visitarDeclaracaoReitere(declaracao: Reitere): Promise<any>;

@@ -1,7 +1,7 @@
 import { Lexador } from "../fontes/lexador/lexador";
 import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
 import { Interpretador } from "../fontes/interpretador/interpretador";
-import { Acrescente, Crie, Remova } from "../fontes/declaracoes/listas";
+import { Acrescente, Crie, Insira, Remova } from "../fontes/declaracoes/listas";
 import { Chamada } from "../fontes/declaracoes/chamada";
 import { pluraisDoTipo } from "../fontes/interpretador/registro-tipos";
 
@@ -277,6 +277,104 @@ describe('Listas', () => {
         });
     });
 
+    describe('Insira', () => {
+        /** Monta "as abas" com "a" e "c", deixando "a aba" no último item. */
+        const abas = [
+            'Uma aba é uma lista com uma string denominada nome.',
+            'Atribua "a" para o nome desta aba.',
+            'Acrescente a aba às abas.',
+            'Crie a aba.',
+            'Atribua "c" para o nome desta aba.',
+            'Acrescente a aba às abas.',
+            'Crie uma nova aba.',
+        ];
+
+        it.each([
+            ['Insira o vértice aos vértices deste polígono após o segundo vértice.', 'após', 'segundo vértice'],
+            ['Insira o vértice aos vértices deste polígono antes desse segundo vértice.', 'antes', 'segundo vértice'],
+            ['Insira o elemento aos elementos desta listagem antes de o primeiro elemento selecionado desta listagem.', 'antes', 'primeiro elemento selecionado'],
+            ['Insira a aba para as abas antes dessa segunda aba.', 'antes', 'segunda aba'],
+            ['Insira a aba para as abas depois da segunda aba.', 'após', 'segunda aba'],
+            ['Insira a página às páginas antes do item.', 'antes', 'item'],
+        ])('"%s"', (frase, posicao, referencia) => {
+            const [insira] = analisar([frase]);
+            expect(insira).toBeInstanceOf(Insira);
+            expect(insira.posicao).toBe(posicao);
+            expect(insira.referencia.campo ?? insira.referencia.nome).toBe(referencia);
+        });
+
+        it('"Insira" exige a posição', () => {
+            expect(() => analisar(['Insira o vértice aos vértices.'])).toThrow(/Esperado "antes de" ou "após"/);
+        });
+
+        it('Insere antes e depois de um item, inclusive nas pontas', async () => {
+            const saidas = await executar([
+                ...abas,
+                'Atribua "b" para o nome desta nova aba.',
+                'Insira a nova aba às abas antes dessa aba.',
+                'Crie uma segunda aba.',
+                'Atribua "d" para o nome desta segunda aba.',
+                'Insira a segunda aba às abas após a aba.',
+                'Crie uma terceira aba.',
+                'Atribua "início" para o nome desta terceira aba.',
+                'Insira a terceira aba às abas antes da primeira aba destas abas.',
+                'Escreva as abas.',
+                'Escreva o nome desta última aba destas abas.',
+                'Escreva o nome desta primeira aba destas abas.',
+                'Escreva o nome desta aba anterior desta aba.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual([
+                '[{"nome":"início"},{"nome":"a"},{"nome":"b"},{"nome":"c"},{"nome":"d"}]',
+                'd', 'início', 'b',
+            ]);
+        });
+
+        it('Insere todos os itens de outra lista, que fica vazia', async () => {
+            const saidas = await executar([
+                ...abas,
+                'Atribua "x" para o nome desta nova aba.',
+                'Acrescente a nova aba às outras abas.',
+                'Crie a nova aba.',
+                'Atribua "y" para o nome desta nova aba.',
+                'Acrescente a nova aba às outras abas.',
+                'Insira as outras abas às abas após a primeira aba destas abas.',
+                'Escreva as abas.',
+                'Escreva as outras abas.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['[{"nome":"a"},{"nome":"x"},{"nome":"y"},{"nome":"c"}]', '[]']);
+        });
+
+        it('Usada por uma rotina de mesmo verbo, quando os tipos não correspondem a ela', async () => {
+            const saidas = await executar([
+                ...abas,
+                'Rotina para que se insira um número para uma string antes de um outro número:',
+                '  Escreva "rotina".',
+                'Atribua "b" para o nome desta nova aba.',
+                'Insira a nova aba às abas antes da aba.',
+                'Escreva as abas.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['[{"nome":"a"},{"nome":"b"},{"nome":"c"}]']);
+        });
+
+        it('A referência precisa estar na lista', async () => {
+            await executar([...abas, 'Insira a nova aba às abas após a segunda aba.']);
+            expect(mensagemDeErro()).toBe('"segunda aba" não está em "abas", então não é possível inserir depois dele.');
+        });
+
+        it('O item não pode estar em outra lista', async () => {
+            await executar([...abas, 'Insira a aba às abas antes da primeira aba destas abas.']);
+            expect(mensagemDeErro()).toMatch(/"aba" já está em uma lista/);
+        });
+
+        it('Uma lista não pode ser inserida em si mesma', async () => {
+            await executar([...abas, 'Insira as abas às abas antes da aba.']);
+            expect(mensagemDeErro()).toBe('Uma lista não pode ser inserida em si mesma.');
+        });
+    });
+
     describe('Erros', () => {
         it('Um item não pode estar em duas listas', async () => {
             await executar([
@@ -284,7 +382,7 @@ describe('Listas', () => {
                 'Acrescente o item aos itens.',
                 'Acrescente o item aos itens.',
             ]);
-            expect(mensagemDeErro()).toMatch(/"item" já está em uma lista.*Crie um item\./);
+            expect(mensagemDeErro()).toMatch(/"item" já está em uma lista.*monte um item novo com "Crie"\./);
         });
 
         it('Remova exige que o item esteja na lista', async () => {
