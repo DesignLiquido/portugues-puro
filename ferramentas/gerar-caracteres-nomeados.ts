@@ -13,7 +13,7 @@
  * são convertidos para os caracteres correspondentes dessa página de código.
  * Ficam de fora:
  * - declarações comentadas (linhas iniciadas por "\");
- * - nomes com símbolos que não formam palavras para o lexador, como "&", "@", "/" e aspas;
+ * - nomes que o lexador não lê como palavras, como "símbolo de /milhar" (barra no início da palavra);
  * - códigos sem caractere em Windows-1252 (129, 141, 143, 144 e 157);
  * - um nome repetido com outro código (vale a primeira declaração).
  */
@@ -23,7 +23,8 @@ import * as path from 'path';
 const destino = path.join(__dirname, '..', 'fontes', 'interpretador', 'caracteres-nomeados.ts');
 
 const declaracao = /^(O|A|Os|As)\s+(.+?)\s*(\[[^\]]*\])?\s+(é|são)\s+um byte igual a\s+(\d+)\s*\./i;
-const nomeValido = /^[a-zà-ÿ0-9]+(?:[ -][a-zà-ÿ0-9]+)*$/;
+/** Palavras como o lexador as lê: letras, dígitos e os símbolos "'", "#", "&", "@", "%", "~", "£" e "_". */
+const nomeValido = /^[\p{L}0-9'#&@%~£_]+(?:[ -][\p{L}0-9'#&@%~£_]+)*$/u;
 const codigosSemCaractere = new Set([129, 141, 143, 144, 157]);
 
 /** Extrai os caracteres com nome do texto da biblioteca, na ordem em que aparecem. */
@@ -38,7 +39,7 @@ export function extrairCaracteresNomeados(biblioteca: string): { tabela: Map<str
 
         const nome = encontrado[2].trim().toLowerCase().replace(/\s+/g, ' ');
         const codigo = Number(encontrado[5]);
-        if (!nomeValido.test(nome) || !/^[a-zà-ÿ]/.test(nome)) {
+        if (!nomeValido.test(nome) || /^[0-9]/.test(nome)) {
             ignorados.push(nome);
             continue;
         }
@@ -69,15 +70,16 @@ function literal(caractere: string): string {
 }
 
 export function gerarCodigo(tabela: Map<string, string>): string {
-    const linhas = [...tabela].map(([nome, caractere]) => `    '${nome}': ${literal(caractere)},`);
+    // Nomes com apóstrofo, como "'a' maiúsculo", têm o apóstrofo escapado.
+    const linhas = [...tabela].map(([nome, caractere]) => `    '${nome.replace(/'/g, "\\'")}': ${literal(caractere)},`);
     return `/**
  * Os caracteres que têm nome na biblioteca original, como "a quebra de linha" e "a barra invertida".
  *
  * Gerado por ferramentas/gerar-caracteres-nomeados.ts a partir das declarações
  * "<nome> é um byte igual a <código>." da biblioteca padrão do Português Puro original.
  * Não altere à mão: rode o gerador de novo. Os códigos de 128 a 255 seguem a página de código
- * Windows-1252, que é a codificação da biblioteca original. Ficaram de fora os nomes com símbolos
- * que não formam palavras, como "&" e "@", e os poucos nomes com aspas.
+ * Windows-1252, que é a codificação da biblioteca original. Ficaram de fora os poucos nomes
+ * que o lexador não lê como palavras, como "símbolo de /milhar".
  */
 export const caracteresNomeados: { [nome: string]: string } = {
 ${linhas.join('\n')}

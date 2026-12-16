@@ -48,6 +48,11 @@ describe('Caracteres com nome', () => {
         ['a barra invertida', '\\'],
         ['a vírgula', ','],
         ['o ponto final', '.'],
+        ['o & comercial', '&'],
+        ['o ponto&vírgula', ';'],
+        ["o 'A' maiúsculo", 'A'],
+        ["o 'a' minúsculo", 'a'],
+        ['o Ñ maiúsculo', 'Ñ'],
     ])('"%s" pode ser usado em expressões', async (nome, caractere) => {
         const saidas = await executar([`Escreva "[" junto com ${nome} junto com "]".`]);
         expect(interpretador.erros).toHaveLength(0);

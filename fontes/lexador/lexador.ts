@@ -34,40 +34,21 @@ export class Lexador {
         return caractere >= '0' && caractere <= 'F';
     }
 
+    /**
+     * Letras de qualquer alfabeto, como no original, que aceita todas as letras do Windows-1252:
+     * "o Ñ maiúsculo", "o œ minúsculo", "o ƒ".
+     */
     private éAlfabeto(caractere: string): boolean {
-        const acentuacoes = [
-            'á',
-            'Á',
-            'ã',
-            'Ã',
-            'â',
-            'Â',
-            'à',
-            'À',
-            'é',
-            'É',
-            'ê',
-            'Ê',
-            'í',
-            'Í',
-            'ó',
-            'Ó',
-            'õ',
-            'Õ',
-            'ô',
-            'Ô',
-            'ú',
-            'Ú',
-            'ç',
-            'Ç',
-            '_',
-        ];
+        return caractere !== undefined && (/^\p{L}$/u.test(caractere) || caractere === '_');
+    }
 
-        return (
-            (caractere >= 'a' && caractere <= 'z') ||
-            (caractere >= 'A' && caractere <= 'Z') ||
-            acentuacoes.includes(caractere)
-        );
+    /**
+     * Símbolos que fazem parte de palavras, como no original: "byte#", "leitura&gravação",
+     * "o & comercial", "o 'A' maiúsculo". O apóstrofo permite escrever como nome uma letra
+     * que também é uma palavra da linguagem, como o artigo "A".
+     */
+    private éSimboloDePalavra(caractere: string): boolean {
+        return caractere !== undefined && "'#&@%~£".includes(caractere);
     }
 
     private éAlfabetoOuDigito(caractere: any): boolean {
@@ -208,18 +189,25 @@ export class Lexador {
     }
 
     /**
-     * Lê uma palavra. Hífens e barras entre letras fazem parte dela, como no original:
+     * Lê uma palavra: letras, dígitos e os símbolos de `éSimboloDePalavra`.
+     * Hífens, barras e "+" entre letras também fazem parte dela, como no original:
      * "código-fonte", "palavra-passe", "entrada/saída", "twips/pixel".
-     * Com espaços ou números ao redor, continuam sendo sinais: "- 1", "o número / 2", "1/2".
+     * Com espaços ou números ao redor, continuam sendo sinais: "- 1", "o número / 2", "1/2", "3+1/2".
      */
     private identificarPalavraChave(): void {
         while (true) {
             const caractere = this.codigo[this.linha][this.atual];
-            if (this.éAlfabetoOuDigito(caractere)) {
+            if (this.éAlfabetoOuDigito(caractere) || this.éSimboloDePalavra(caractere)) {
                 this.avançarNaLinha();
                 continue;
             }
-            if ((caractere === '-' || caractere === '/') && this.éAlfabeto(this.codigo[this.linha][this.atual + 1])) {
+            const seguinte = this.codigo[this.linha][this.atual + 1];
+            if ((caractere === '-' || caractere === '/' || caractere === '+') && this.éAlfabeto(seguinte)) {
+                this.avançarNaLinha();
+                continue;
+            }
+            // "gdi+": um "+" no fim da palavra também faz parte dela.
+            if (caractere === '+' && !this.éAlfabetoOuDigito(seguinte) && !this.éSimboloDePalavra(seguinte)) {
                 this.avançarNaLinha();
                 continue;
             }
@@ -365,7 +353,7 @@ export class Lexador {
             default:
                 if (this.éDigitoBase10(caractere)) this.analisarNúmeroBase10(); // se o caractere for um dígito, analisa o número.
                 // TODO: Adicionar suporte a números negativos, frações e números mistos.
-                else if (this.éAlfabeto(caractere)) this.identificarPalavraChave();
+                else if (this.éAlfabeto(caractere) || this.éSimboloDePalavra(caractere)) this.identificarPalavraChave();
                 else {
                     this.erros.push({ // Se o caractere não for reconhecido, lança uma exceção.
                         linha: this.linha + 1,

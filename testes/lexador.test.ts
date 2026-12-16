@@ -167,5 +167,37 @@ describe('Lexador', () => {
                 expect(resultado.simbolos.map(s => s.lexema)).toEqual(['a', 'fração', '/', '2', 'e', 'a', 'fração', '-', '1']);
             });
         });
+
+        describe('Símbolos de palavra', () => {
+            const lexemas = (linha: string) => {
+                const resultado = lexador.mapear([linha]);
+                expect(resultado.erros).toEqual([]);
+                return resultado.simbolos.map(s => [s.lexema, s.tipo]);
+            };
+
+            it('"#" faz parte do nome: "recipiente#" é outro nome', () => {
+                expect(lexemas('Um recipiente# é um número.').slice(1, 2)).toEqual([['recipiente#', 'IDENTIFICADOR']]);
+            });
+
+            it('"&" forma palavras sozinho ou dentro de outras', () => {
+                expect(lexemas('o & comercial e o ponto&vírgula').map(([lexema]) => lexema))
+                    .toEqual(['o', '&', 'comercial', 'e', 'o', 'ponto&vírgula']);
+            });
+
+            it('O apóstrofo faz de uma palavra da linguagem um nome: "o \'A\' maiúsculo"', () => {
+                expect(lexemas("o 'A' maiúsculo")).toEqual([['o', 'ARTIGOS_DEFINIDOS'], ["'A'", 'IDENTIFICADOR'], ['maiúsculo', 'IDENTIFICADOR']]);
+                expect(lexemas("o 'número um'").map(([lexema]) => lexema)).toEqual(['o', "'número", "um'"]);
+            });
+
+            it('Aceita letras de outros alfabetos', () => {
+                expect(lexemas('o Ñ maiúsculo e o œ e o ƒ').map(([lexema]) => lexema)).toEqual(['o', 'Ñ', 'maiúsculo', 'e', 'o', 'œ', 'e', 'o', 'ƒ']);
+            });
+
+            it('"+" no fim ou no meio de uma palavra faz parte dela, mas não entre números', () => {
+                expect(lexemas('Inicialize gdi+.').map(([lexema]) => lexema)).toEqual(['Inicialize', 'gdi+', '.']);
+                expect(lexemas('Delete+Enter').map(([lexema]) => lexema)).toEqual(['Delete+Enter']);
+                expect(lexemas('3+1/2').map(([lexema]) => lexema)).toEqual(['3+1/2']);
+            });
+        });
     });    
 });
