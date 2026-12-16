@@ -22,6 +22,7 @@ import { Substitua } from "../declaracoes/substitua";
 import { Apare } from "../declaracoes/apare";
 import { RemovaAspas } from "../declaracoes/remova-aspas";
 import { Cite } from "../declaracoes/cite";
+import { caracteresNomeados } from "./caracteres-nomeados";
 import { Limpe } from "../declaracoes/limpe";
 import { Destrua } from "../declaracoes/destrua";
 import { Permute } from "../declaracoes/permute";
@@ -165,6 +166,17 @@ export class Interpretador implements VisitanteComumInterface {
         if (existente) return existente;
 
         const tipo = this.tipos.resolverPorPrefixo(referencia.tipoDeclarado ?? referencia.nome);
+
+        // "a quebra de linha", "a vírgula", "o caractere de espaço": caracteres com nome, como na biblioteca
+        // original. São conceitos do programa, criados no primeiro uso; nomes definidos pelo programa têm precedência.
+        const caractere = caracteresNomeados[referencia.nome];
+        if (caractere !== undefined && !referencia.tipoDeclarado && (!tipo || tipo.nome === 'caractere') &&
+            referencia.referenciaConceito?.tipo !== tiposDeSimbolos.ARTIGOS_INDEFINIDOS) {
+            const conceitoDoCaractere: Conceito = { nome: referencia.nome, valor: caractere, tipo: 'caractere' };
+            this.pilhaEscoposExecucao.pilha[0].contexto[referencia.nome] = conceitoDoCaractere;
+            return conceitoDoCaractere;
+        }
+
         const conceito: Conceito = {
             nome: referencia.nome,
             valor: tipo ? this.tipos.valorPadrao(tipo.nome) : undefined,
