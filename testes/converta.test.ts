@@ -168,4 +168,100 @@ describe('Converta', () => {
             expect(mensagemDeErro()).toMatch(/Não há conversão de "5" para "desconhecido"\. /);
         });
     });
+
+    describe('Entre estruturas aparentadas', () => {
+        const caixa = 'Uma caixa é uma estrutura com um número denominado largura e um número denominado altura.';
+        const caixaArredondada = 'Uma caixa arredondada é uma caixa com um número denominado largura, um número denominado altura e um número denominado raio.';
+
+        it('Do tipo derivado para o tipo base, os campos são copiados pela posição', async () => {
+            const saidas = await executar([
+                caixa,
+                caixaArredondada,
+                'Atribua 3 para a largura desta caixa arredondada.',
+                'Atribua 5 para o raio desta caixa arredondada.',
+                'Converta a caixa arredondada para a caixa.',
+                'Escreva a caixa.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"largura":3,"altura":0}']);
+        });
+
+        it('Do tipo base para o tipo derivado, os campos que sobram ficam com o valor inicial', async () => {
+            const saidas = await executar([
+                caixa,
+                caixaArredondada,
+                'Atribua 3 para a largura desta caixa.',
+                'Atribua 4 para a altura desta caixa.',
+                'Atribua 9 para o raio desta caixa arredondada.',
+                'Converta a caixa para a caixa arredondada.',
+                'Escreva a caixa arredondada.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"largura":3,"altura":4,"raio":0}']);
+        });
+
+        it('Entre tipos derivados de uma mesma estrutura', async () => {
+            const saidas = await executar([
+                'Um par de números é uma estrutura com um número denominado número X e um número denominado número Y.',
+                'Uma localização é um par de números com um número denominado coordenada X e um número denominado coordenada Y.',
+                'Um tamanho é um par de números com um número denominado largura e um número denominado altura.',
+                'Atribua 10 para a coordenada X desta localização.',
+                'Atribua 20 para a coordenada Y desta localização.',
+                'Converta a localização para o tamanho.',
+                'Escreva o tamanho.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"largura":10,"altura":20}']);
+        });
+
+        it('Para campos de estruturas, e sem compartilhar o valor com a origem', async () => {
+            const saidas = await executar([
+                caixa,
+                caixaArredondada,
+                'Um desenho é uma estrutura com uma caixa arredondada denominada moldura.',
+                'Atribua 3 para a largura desta caixa.',
+                'Converta a caixa para a moldura deste desenho.',
+                'Atribua 8 para a largura desta caixa.',
+                'Escreva a moldura deste desenho.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['{"largura":3,"altura":0,"raio":0}']);
+        });
+
+        it('Uma rotina de conversão do programa tem precedência', async () => {
+            const saidas = await executar([
+                caixa,
+                caixaArredondada,
+                'Rotina para que se converta uma caixa para uma caixa arredondada:',
+                '  Atribua 1 para o raio desta caixa arredondada.',
+                'Converta a caixa para a caixa arredondada.',
+                'Escreva o raio desta caixa arredondada.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['1']);
+        });
+
+        it('Estruturas que não são aparentadas não são convertidas', async () => {
+            await executar([
+                caixa,
+                'Uma cor é uma estrutura com um número denominado matiz.',
+                'Converta a cor para a caixa.',
+            ]);
+            expect(mensagemDeErro()).toBe(
+                'Não há conversão de "cor" (do tipo "cor") para "caixa" (do tipo "caixa"): um tipo não deriva do outro, ' +
+                'nem os dois derivam de uma mesma estrutura. Para convertê-los, crie uma rotina, como "Rotina para que se converta uma cor para uma caixa:".'
+            );
+        });
+
+        it('Itens de listas não são convertidos', async () => {
+            await executar([
+                'Uma tarefa é uma lista com uma string denominada título.',
+                'Uma tarefa urgente é uma tarefa.',
+                'Crie uma tarefa.',
+                'Crie uma tarefa urgente.',
+                'Converta a tarefa para a tarefa urgente.',
+            ]);
+            expect(mensagemDeErro()).toMatch(/Itens e listas não podem ser convertidos/);
+        });
+    });
 });

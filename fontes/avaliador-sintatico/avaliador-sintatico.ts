@@ -639,7 +639,7 @@ export class AvaliadorSintatico {
             this.avancarEDevolverAnterior();
             const campos = this.camposEstrutura();
             this.consumir(tiposDeSimbolos.PONTO, `Esperado ponto final após os campos de "${this.juntarNome(nome)}".`);
-            return new Estrutura(simboloInicial.linha, this.juntarNome(nome), nomeBase, campos);
+            return new Estrutura(simboloInicial.linha, this.juntarNome(nome), nomeBase, campos, simboloInicial.lexema.toLowerCase().startsWith('uma'));
         }
 
         if (nomeBase === 'estrutura') {
@@ -648,7 +648,7 @@ export class AvaliadorSintatico {
 
         this.consumir(tiposDeSimbolos.PONTO, `Esperado um símbolo do grupo 'PONTO' após "${nomeBase}".`);
 
-        return new Axioma(simboloInicial.linha, this.juntarNome(nome), nomeBase);
+        return new Axioma(simboloInicial.linha, this.juntarNome(nome), nomeBase, simboloInicial.lexema.toLowerCase().startsWith('uma'));
     }
 
     /**

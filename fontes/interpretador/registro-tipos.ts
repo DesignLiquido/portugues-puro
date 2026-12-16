@@ -12,6 +12,8 @@ export interface DefinicaoTipo {
      * Em listas encadeadas ("uns vértices"), o nome do tipo dos itens ("vértice").
      */
     itemDe?: string;
+    /** Se o tipo é feminino, pelo artigo com que o programa o definiu: "Uma caixa é ...". */
+    feminino?: boolean;
 }
 
 /**
@@ -128,10 +130,11 @@ export class RegistroTipos {
      * "primeiro <tipo>" e "último <tipo>". Todos são referências, que começam inexistentes.
      * A lista é registrada com as formas plurais do nome: "uns vértices", "umas caixas de texto".
      */
-    definirItemDeLista(nome: string, campos: CampoEstrutura[]): void {
+    definirItemDeLista(nome: string, campos: CampoEstrutura[], feminino?: boolean): void {
         nome = nome.toLowerCase();
         this.definir({
             nome,
+            feminino,
             base: 'lista',
             campos: [
                 ...campos,

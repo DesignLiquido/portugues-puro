@@ -126,16 +126,16 @@ export class Interpretador implements VisitanteComumInterface {
      */
     private registrarTipo(declaracao: Axioma | Estrutura): void {
         if (declaracao.nomeBase === 'lista') {
-            this.tipos.definirItemDeLista(declaracao.nome, declaracao instanceof Estrutura ? declaracao.campos : []);
+            this.tipos.definirItemDeLista(declaracao.nome, declaracao instanceof Estrutura ? declaracao.campos : [], declaracao.feminino);
             return;
         }
 
         if (declaracao instanceof Estrutura) {
-            this.tipos.definir({ nome: declaracao.nome, base: declaracao.nomeBase, campos: declaracao.campos });
+            this.tipos.definir({ nome: declaracao.nome, base: declaracao.nomeBase, campos: declaracao.campos, feminino: declaracao.feminino });
             return;
         }
 
-        this.tipos.definir({ nome: declaracao.nome, base: declaracao.nomeBase });
+        this.tipos.definir({ nome: declaracao.nome, base: declaracao.nomeBase, feminino: declaracao.feminino });
     }
 
     /**
@@ -320,16 +320,41 @@ export class Interpretador implements VisitanteComumInterface {
         const tipoDoValor = valor[TIPO_ESTRUTURA];
         if (!tipoDoValor || tipoDoValor === tipoDestino || !this.tipos.derivaDe(tipoDoValor, tipoDestino)) return valor;
         if (!this.tipos.raiz(tipoDestino)?.campos || this.tipos.ePorReferencia(tipoDestino)) return valor;
+        return this.copiarPorPosicao(valor, tipoDestino);
+    }
 
-        const truncado = this.tipos.valorPadrao(tipoDestino);
+    /**
+     * Uma estrutura do tipo informado, com os campos de um valor copiados na ordem em que aparecem,
+     * como a cópia de memória do compilador original. Campos que sobram ficam com o valor inicial,
+     * e também os que receberiam um valor de tipo incompatível.
+     */
+    private copiarPorPosicao(valor: any, tipoDestino: string): any {
+        const copia = this.tipos.valorPadrao(tipoDestino);
         const camposDoValor = Object.keys(valor);
-        Object.keys(truncado).forEach((chave, posicao) => {
+        Object.keys(copia).forEach((chave, posicao) => {
             if (posicao >= camposDoValor.length) return;
             const campo = this.tipos.campo(tipoDestino, chave);
             const valorDoCampo = valor[camposDoValor[posicao]];
-            if (!campo || this.compativel(valorDoCampo, campo.tipo ?? campo.nome)) truncado[chave] = valorDoCampo;
+            if (!campo || this.compativel(valorDoCampo, campo.tipo ?? campo.nome)) copia[chave] = valorDoCampo;
         });
-        return truncado;
+        return copia;
+    }
+
+    /**
+     * Se dois tipos de estrutura são aparentados: um deriva do outro, ou os dois derivam
+     * de uma mesma estrutura do programa ("caixa arredondada" e "caixa de texto", ambas caixas).
+     */
+    private estruturasAparentadas(tipo: string, outroTipo: string): boolean {
+        if (this.tipos.derivaDe(tipo, outroTipo) || this.tipos.derivaDe(outroTipo, tipo)) return true;
+        const ancestrais = new Set<string>();
+        for (let atual = this.tipos.obter(tipo); atual; atual = atual.base ? this.tipos.obter(atual.base) : undefined) {
+            if (ancestrais.has(atual.nome)) break;
+            ancestrais.add(atual.nome);
+        }
+        for (let atual = this.tipos.obter(outroTipo), passos = 0; atual && passos < 64; atual = atual.base ? this.tipos.obter(atual.base) : undefined, passos++) {
+            if (ancestrais.has(atual.nome) && atual.nome !== 'estrutura' && this.tipos.raiz(atual.nome)?.campos) return true;
+        }
+        return false;
     }
 
     /**
@@ -1268,8 +1293,29 @@ export class Interpretador implements VisitanteComumInterface {
                 else if (typeof valor === 'string') convertido = ['s', 'sim', 'y', 'yes'].includes(valor.trim().toLowerCase());
                 else throw semConversao();
                 break;
-            default:
-                throw semConversao();
+            default: {
+                // Entre estruturas aparentadas, como na cópia de memória do compilador original.
+                const tipoDoValor = valor !== null && typeof valor === 'object' && !Array.isArray(valor) ? valor[TIPO_ESTRUTURA] : undefined;
+                const tipoDestino = tipoAlvo ?? (valorAtual !== null && typeof valorAtual === 'object' ? valorAtual[TIPO_ESTRUTURA] : undefined);
+                if (!tipoDoValor || !tipoDestino || !this.tipos.raiz(tipoDestino)?.campos) throw semConversao();
+                if (this.tipos.ePorReferencia(tipoDoValor) || this.tipos.ePorReferencia(tipoDestino)) {
+                    throw new ErroEmTempoDeExecucao(
+                        undefined,
+                        `Itens e listas não podem ser convertidos: são sempre os mesmos, e não cópias. Use "Atribua" para apontar para eles.`,
+                        declaracao.linha
+                    );
+                }
+                if (!this.estruturasAparentadas(tipoDoValor, tipoDestino)) {
+                    throw new ErroEmTempoDeExecucao(
+                        undefined,
+                        `Não há conversão de "${descricaoOrigem}" (do tipo "${tipoDoValor}") para "${descricaoAlvo}" (do tipo "${tipoDestino}"): ` +
+                        `um tipo não deriva do outro, nem os dois derivam de uma mesma estrutura. ` +
+                        `Para convertê-los, crie uma rotina, como "Rotina para que se converta ${this.artigoIndefinido(tipoDoValor)} ${tipoDoValor} para ${this.artigoIndefinido(tipoDestino)} ${tipoDestino}:".`,
+                        declaracao.linha
+                    );
+                }
+                convertido = tipoDoValor === tipoDestino ? this.clonarValor(valor) : this.copiarPorPosicao(this.clonarValor(valor), tipoDestino);
+            }
         }
 
         await this.atribuirAoAlvo(alvo, convertido, declaracao.linha);
@@ -1636,10 +1682,15 @@ export class Interpretador implements VisitanteComumInterface {
         return candidato;
     }
 
-    /** "um" ou "uma", pelo gênero da última letra do tipo: "uma caixa", "um número". */
+    /**
+     * "um" ou "uma" antes do nome de um tipo. Para tipos do programa, vale o artigo da definição
+     * ("Uma cor é ..."); para os da linguagem, a terminação do nome: "uma string", "um número".
+     */
     private artigoIndefinido(tipo: string): string {
+        const definicao = this.tipos.obter(tipo);
+        if (definicao?.feminino !== undefined) return definicao.feminino ? 'uma' : 'um';
         const substantivo = tipo.split(' ')[0];
-        return /a$|ção$|dade$|gem$/.test(substantivo) ? 'uma' : 'um';
+        return /a$|ção$|dade$|gem$|string$/.test(substantivo) ? 'uma' : 'um';
     }
 
     /**

@@ -139,6 +139,20 @@ describe('Tipos base de estruturas', () => {
             );
         });
 
+        it('O artigo das mensagens segue o gênero da definição do tipo', async () => {
+            await executar([
+                'Uma cor é uma estrutura com um número denominado matiz.',
+                'Um sistema é uma estrutura com um número denominado versão.',
+                'Rotina para que se pinte uma cor:',
+                '  Escreva "pintado".',
+                'Atribua 1 para a versão deste sistema.',
+                'Pinte o sistema.',
+            ]);
+            expect(interpretador.erros[0].erroInterno.message).toBe(
+                'A rotina "Rotina para que se pinte uma cor" espera uma cor, e "sistema" é um sistema.'
+            );
+        });
+
         it('Valores de tipos simples também precisam ser aceitos pelos parâmetros', async () => {
             await executar([
                 'Rotina para que se dobre um número:',

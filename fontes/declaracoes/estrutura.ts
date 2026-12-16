@@ -29,12 +29,15 @@ export class Estrutura extends Declaracao {
     /** "estrutura", ou o tipo de que esta estrutura deriva (ex.: "lista"). */
     nomeBase: string;
     campos: CampoEstrutura[];
+    /** Se o tipo é feminino, pelo artigo da definição: "Uma caixa é uma estrutura com ..." */
+    feminino: boolean;
 
-    constructor(linha: number, nome: string, nomeBase: string, campos: CampoEstrutura[]) {
+    constructor(linha: number, nome: string, nomeBase: string, campos: CampoEstrutura[], feminino = false) {
         super(linha);
         this.nome = nome;
         this.nomeBase = nomeBase;
         this.campos = campos;
+        this.feminino = feminino;
     }
 
     async aceitar(visitante: VisitanteComumInterface): Promise<any> {
