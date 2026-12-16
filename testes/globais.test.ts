@@ -60,7 +60,8 @@ describe('Variáveis globais', () => {
             ['O limite um número.', /Esperado "é" após "limite"/],
             ['O limite é um número igual 10.', /Esperado "igual a" e o valor/],
             ['O limite é um número igual a 10', /Esperado ponto final após a declaração da variável global "limite"/],
-            ['A origem é uma estrutura com um número denominado x.', /Variáveis globais com campos próprios ainda não são aceitas/],
+            ['A origem é uma estrutura.', /Esperado "com" e os campos da variável global "origem"/],
+            ['A origem é uma estrutura com um x e um y', /Esperado ponto final após os campos da variável global "origem"/],
         ])('"%s"', (frase, mensagem) => {
             expect(() => analisar([frase])).toThrow(mensagem);
         });
@@ -169,6 +170,106 @@ describe('Variáveis globais', () => {
         ])('"%s"', async (frase, mensagem) => {
             await executar([frase]);
             expect(mensagemDeErro()).toBe(mensagem);
+        });
+    });
+
+    describe('Tipos próprios', () => {
+        it('"O mouse é uma estrutura com ..." declara o tipo junto com a variável', () => {
+            const [declaracao] = analisar([
+                'O mouse é uma estrutura com',
+                '  Uma tecla denominada botão esquerdo,',
+                '  Uma tecla denominada botão direito.',
+            ]);
+            expect(declaracao).toBeInstanceOf(Global);
+            expect(declaracao.tipo).toBe('mouse (tipo próprio)');
+            expect(declaracao.tipoProprio.nomeBase).toBe('estrutura');
+            expect(declaracao.tipoProprio.campos.map((campo: any) => campo.nome)).toEqual(['botão esquerdo', 'botão direito']);
+        });
+
+        it('"contendo" também introduz os campos', () => {
+            const [declaracao] = analisar(['A tela é uma estrutura contendo uma altura e uma largura.']);
+            expect(declaracao.tipoProprio.campos).toHaveLength(2);
+        });
+
+        it('Os campos começam com os valores iniciais dos seus tipos e podem ser alterados', async () => {
+            const saidas = await executar([
+                'Uma tecla é um número.',
+                'O mouse é uma estrutura com',
+                '  Uma tecla denominada botão esquerdo,',
+                '  Uma tecla denominada botão direito e',
+                '  Uma string denominada nome.',
+                'Escreva o botão esquerdo deste mouse.',
+                'Atribua 2 para o botão direito deste mouse.',
+                'Atribua "óptico" para o nome deste mouse.',
+                'Escreva o botão direito deste mouse.',
+                'Escreva o nome deste mouse.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['0', '2', 'óptico']);
+        });
+
+        it('Rotinas enxergam a variável e os seus campos', async () => {
+            const saidas = await executar([
+                'Clique.',
+                'Clique.',
+                'Escreva os cliques deste contador.',
+                'Rotina para que se clique:',
+                '  Adicione 1 aos cliques deste contador.',
+                'O contador é uma estrutura com um número denominado cliques.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['2']);
+        });
+
+        it('Com outra estrutura como base, soma os campos dela aos novos', async () => {
+            const saidas = await executar([
+                'Um ponto é uma estrutura com um número denominado x e um número denominado y.',
+                'O canto é um ponto com uma string denominada cor.',
+                'Atribua 3 para o x deste canto.',
+                'Atribua "azul" para a cor deste canto.',
+                'Escreva o x deste canto.',
+                'Escreva o y deste canto.',
+                'Escreva a cor deste canto.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['3', '0', 'azul']);
+        });
+
+        it('Com uma lista como base, a variável é um item com os campos', async () => {
+            const saidas = await executar([
+                'A caixa de diálogo é uma lista com uma string denominada título.',
+                'Atribua "Aviso" para o título desta caixa de diálogo.',
+                'Escreva o título desta caixa de diálogo.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['Aviso']);
+        });
+
+        it('O tipo próprio não se confunde com tipos do programa de mesmo nome', async () => {
+            const saidas = await executar([
+                'Um mouse é uma estrutura com um número denominado peso.',
+                'O mouse é uma estrutura com um número denominado cliques.',
+                'Atribua 5 para os cliques deste mouse.',
+                'Escreva os cliques deste mouse.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['5']);
+        });
+
+        it.each([
+            ['O canto é um ponto com uma cor.', 'O tipo "ponto" da variável global "canto" não foi definido. Defina o tipo, como em "Um ponto é uma estrutura com um x e um y."'],
+            ['O limite é um número com uma cor.', '"número" não é uma estrutura, então a variável global "limite" não pode acrescentar campos a ele. Use "uma estrutura com", como em "O mouse é uma estrutura com uma tecla denominada botão esquerdo."'],
+        ])('"%s"', async (frase, mensagem) => {
+            await executar([frase]);
+            expect(mensagemDeErro()).toBe(mensagem);
+        });
+
+        it('Não pode repetir um campo do tipo base', async () => {
+            await executar([
+                'Um ponto é uma estrutura com um número denominado x.',
+                'O canto é um ponto com um número denominado x.',
+            ]);
+            expect(mensagemDeErro()).toBe('"ponto" já tem o campo "x", então a variável global "canto" não pode declará-lo de novo.');
         });
     });
 });

@@ -688,6 +688,45 @@ export class Interpretador implements VisitanteComumInterface {
         return null; // Já definida antes da execução, em "interpretar".
     }
 
+    /**
+     * Registra o tipo próprio de uma variável global: os campos declarados, somados aos do tipo base
+     * quando ele é outra estrutura ("O canto é um ponto com uma cor.").
+     */
+    private registrarTipoProprio(declaracao: Global): void {
+        const tipoProprio = declaracao.tipoProprio!;
+        if (['estrutura', 'lista'].includes(tipoProprio.nomeBase)) {
+            this.registrarTipo(tipoProprio);
+            return;
+        }
+
+        const base = this.tipos.resolverPorPrefixo(tipoProprio.nomeBase);
+        if (!base) {
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `O tipo "${tipoProprio.nomeBase}" da variável global "${declaracao.nome}" não foi definido. Defina o tipo, como em "Um ponto é uma estrutura com um x e um y."`,
+                declaracao.linha
+            );
+        }
+        if (!base.campos || this.tipos.ePorReferencia(base.nome)) {
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `"${base.nome}" não é uma estrutura, então a variável global "${declaracao.nome}" não pode acrescentar campos a ele. ` +
+                `Use "uma estrutura com", como em "O mouse é uma estrutura com uma tecla denominada botão esquerdo."`,
+                declaracao.linha
+            );
+        }
+
+        const repetido = tipoProprio.campos.find(campo => base.campos!.some(campoBase => campoBase.nome === campo.nome));
+        if (repetido) {
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `"${base.nome}" já tem o campo "${repetido.nome}", então a variável global "${declaracao.nome}" não pode declará-lo de novo.`,
+                declaracao.linha
+            );
+        }
+        this.tipos.definir({ nome: tipoProprio.nome, base: base.nome, campos: [...base.campos, ...tipoProprio.campos] });
+    }
+
     private async definirGlobal(declaracao: Global): Promise<void> {
         const erro = (mensagem: string) => new ErroEmTempoDeExecucao(undefined, mensagem, declaracao.linha);
         const valor = declaracao.valor ? await this.avaliar(declaracao.valor) : undefined;
@@ -1973,6 +2012,12 @@ export class Interpretador implements VisitanteComumInterface {
         this.pilhaEscoposExecucao.empilhar(escopoExecucao);
 
         try {
+            // Os tipos próprios de variáveis globais ("O mouse é uma estrutura com ...") dependem
+            // dos demais tipos, que já estão registrados.
+            for (const declaracao of declaracoes) {
+                if (declaracao instanceof Global && declaracao.tipoProprio) this.registrarTipoProprio(declaracao);
+            }
+
             // Como no compilador original, as variáveis globais existem antes da execução,
             // na ordem em que foram declaradas.
             for (const declaracao of declaracoes) {

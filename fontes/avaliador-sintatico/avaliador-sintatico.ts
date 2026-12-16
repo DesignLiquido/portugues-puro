@@ -654,6 +654,7 @@ export class AvaliadorSintatico {
     /**
      * O|A|Os|As <nome> é|são|está um|uma <tipo> [igual a|para <valor>].
      * O|A|Os|As <nome> é|são|está <valor>.
+     * O|A|Os|As <nome> é|são|está um|uma <tipo> com|contendo <campos>.
      */
     private declaracaoGlobal(): Global {
         const artigo = this.avancarEDevolverAnterior();
@@ -680,8 +681,16 @@ export class AvaliadorSintatico {
             } else {
                 tipo = this.juntarNome(this.nomeCompostoObrigatorio(`Esperado o tipo da variável global "${nome}".`));
             }
-            if (this.simboloAtualECom()) {
-                throw this.erro(this.simboloAtual(), `Variáveis globais com campos próprios ainda não são aceitas. Declare uma estrutura e use-a como tipo.`);
+            if (this.simboloAtualECom() || this.lexemaAtual() === 'contendo') {
+                // "O mouse é uma estrutura com uma tecla denominada botão esquerdo.": um tipo só desta variável.
+                this.avancarEDevolverAnterior();
+                const campos = this.camposEstrutura();
+                this.consumir(tiposDeSimbolos.PONTO, `Esperado ponto final após os campos da variável global "${nome}".`);
+                const tipoProprio = new Estrutura(artigo.linha, `${nome} (tipo próprio)`, tipo, campos);
+                return new Global(artigo.linha, nome, tipoProprio.nome, undefined, tipoProprio);
+            }
+            if (tipo === 'estrutura') {
+                throw this.erro(this.simboloAtual(), `Esperado "com" e os campos da variável global "${nome}", como em "O mouse é uma estrutura com uma tecla denominada botão esquerdo."`);
             }
             if (this.verificarTipoSimboloAtual(tiposDeSimbolos.IGUAL)) {
                 this.avancarEDevolverAnterior();
