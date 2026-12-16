@@ -10,7 +10,8 @@ import { Estrutura } from "./estrutura";
  * - "O número pi é uma fração igual a 3141592653/1000000000.": com um valor inicial;
  * - "O servidor padrão é "localhost".": com um valor inicial, de que se deduz o tipo;
  * - "O mouse é uma estrutura com uma tecla denominada botão esquerdo e uma tecla denominada botão direito.":
- *   com um tipo próprio, formado pelo tipo base (estrutura, lista ou outra estrutura) e pelos campos.
+ *   com um tipo próprio, de campos declarados ali. O tipo base pode ser "estrutura", "lista" ou outra estrutura,
+ *   e nesse caso a variável vale também como uma dela, como nos tipos do programa.
  *
  * Como no compilador original, as variáveis globais existem desde o início da execução,
  * qualquer que seja a posição da declaração, e podem ser alteradas depois.

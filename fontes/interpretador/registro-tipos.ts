@@ -277,6 +277,17 @@ export class RegistroTipos {
      * Verifica se um tipo é igual a outro ou deriva dele.
      * "Uma caixa grande é uma caixa." -> "caixa grande" deriva de "caixa".
      */
+    /** Quantos passos de tipo base levam de um tipo a um ancestral seu: 0 se for o próprio tipo. */
+    passosAte(nomeTipo: string, ancestral: string): number {
+        let definicao = this.obter(nomeTipo);
+        for (let passos = 0; definicao && passos < PROFUNDIDADE_MAXIMA; passos++) {
+            if (definicao.nome.toLowerCase() === ancestral.toLowerCase()) return passos;
+            definicao = definicao.base ? this.obter(definicao.base) : undefined;
+        }
+
+        return PROFUNDIDADE_MAXIMA;
+    }
+
     derivaDe(nomeTipo: string, ancestral: string): boolean {
         let definicao = this.obter(nomeTipo);
         for (let i = 0; definicao && i < PROFUNDIDADE_MAXIMA; i++) {

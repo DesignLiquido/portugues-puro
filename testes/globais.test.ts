@@ -221,18 +221,19 @@ describe('Variáveis globais', () => {
             expect(saidas).toEqual(['2']);
         });
 
-        it('Com outra estrutura como base, soma os campos dela aos novos', async () => {
+        it('Com outra estrutura como base, tem só os seus campos e vale como uma dela, como no compilador original', async () => {
             const saidas = await executar([
                 'Um ponto é uma estrutura com um número denominado x e um número denominado y.',
-                'O canto é um ponto com uma string denominada cor.',
+                'O canto é um ponto com um número denominado x, um número denominado y e uma string denominada cor.',
+                'Rotina para que se mostre um ponto:',
+                '  Escreva o x deste ponto.',
                 'Atribua 3 para o x deste canto.',
                 'Atribua "azul" para a cor deste canto.',
-                'Escreva o x deste canto.',
-                'Escreva o y deste canto.',
+                'Mostre o canto.',
                 'Escreva a cor deste canto.',
             ]);
             expect(interpretador.erros).toHaveLength(0);
-            expect(saidas).toEqual(['3', '0', 'azul']);
+            expect(saidas).toEqual(['3', 'azul']);
         });
 
         it('Com uma lista como base, a variável é um item com os campos', async () => {
@@ -264,12 +265,5 @@ describe('Variáveis globais', () => {
             expect(mensagemDeErro()).toBe(mensagem);
         });
 
-        it('Não pode repetir um campo do tipo base', async () => {
-            await executar([
-                'Um ponto é uma estrutura com um número denominado x.',
-                'O canto é um ponto com um número denominado x.',
-            ]);
-            expect(mensagemDeErro()).toBe('"ponto" já tem o campo "x", então a variável global "canto" não pode declará-lo de novo.');
-        });
     });
 });

@@ -47,6 +47,9 @@ import { SinalDiga, SinalPare, SinalReitere, SinalRetorne } from "./sinais-contr
  * Prepara um texto para comparação: em minúsculas e, se pedido, sem acentos.
  * Cada caractere vira exatamente um caractere, para que as posições continuem valendo no texto original.
  */
+/** A distância de um parâmetro de tipo desconhecido, maior que qualquer cadeia de tipos base. */
+const PROFUNDIDADE_DESCONHECIDA = 1000;
+
 export function textoComparavel(texto: string, semAcentos: boolean): string {
     let resultado = '';
     for (const caractere of texto.split('')) {
@@ -689,8 +692,9 @@ export class Interpretador implements VisitanteComumInterface {
     }
 
     /**
-     * Registra o tipo próprio de uma variável global: os campos declarados, somados aos do tipo base
-     * quando ele é outra estrutura ("O canto é um ponto com uma cor.").
+     * Registra o tipo próprio de uma variável global. Como nos tipos do programa, os campos são só os
+     * declarados; o tipo base, quando é outra estrutura, faz a variável valer também como uma dela
+     * ("O canto é um ponto com um x, um y e uma cor." pode ser passado a rotinas que pedem um ponto).
      */
     private registrarTipoProprio(declaracao: Global): void {
         const tipoProprio = declaracao.tipoProprio!;
@@ -707,7 +711,7 @@ export class Interpretador implements VisitanteComumInterface {
                 declaracao.linha
             );
         }
-        if (!base.campos || this.tipos.ePorReferencia(base.nome)) {
+        if (!this.tipos.raiz(base.nome)?.campos || this.tipos.ePorReferencia(base.nome)) {
             throw new ErroEmTempoDeExecucao(
                 undefined,
                 `"${base.nome}" não é uma estrutura, então a variável global "${declaracao.nome}" não pode acrescentar campos a ele. ` +
@@ -716,15 +720,7 @@ export class Interpretador implements VisitanteComumInterface {
             );
         }
 
-        const repetido = tipoProprio.campos.find(campo => base.campos!.some(campoBase => campoBase.nome === campo.nome));
-        if (repetido) {
-            throw new ErroEmTempoDeExecucao(
-                undefined,
-                `"${base.nome}" já tem o campo "${repetido.nome}", então a variável global "${declaracao.nome}" não pode declará-lo de novo.`,
-                declaracao.linha
-            );
-        }
-        this.tipos.definir({ nome: tipoProprio.nome, base: base.nome, campos: [...base.campos, ...tipoProprio.campos] });
+        this.tipos.definir({ nome: tipoProprio.nome, base: base.nome, campos: tipoProprio.campos });
     }
 
     private async definirGlobal(declaracao: Global): Promise<void> {
@@ -1571,17 +1567,65 @@ export class Interpretador implements VisitanteComumInterface {
     }
 
     /**
-     * Quando mais de uma rotina corresponde à frase, escolhe a primeira cujos
-     * parâmetros aceitam os valores dos argumentos.
+     * Escolhe, entre as rotinas que correspondem à frase, a que aceita os argumentos.
+     * Se mais de uma aceita, vale a mais específica: a de parâmetros mais próximos dos tipos
+     * dos argumentos. Com "desenhe uma caixa" e "desenhe uma caixa arredondada", uma caixa
+     * arredondada vai para a segunda, embora também seja uma caixa.
      */
-    private async escolherCandidato(candidatos: CandidatoChamada[]): Promise<CandidatoChamada> {
-        if (candidatos.length === 1) return candidatos[0];
-
+    private async escolherCandidato(candidatos: CandidatoChamada[], linha: number): Promise<CandidatoChamada> {
+        let escolhido: CandidatoChamada | undefined;
+        let menorDistancia = Infinity;
         for (const candidato of candidatos) {
-            if (await this.aceitaArgumentos(candidato)) return candidato;
+            const distancia = await this.distanciaDosArgumentos(candidato);
+            if (distancia < menorDistancia) {
+                escolhido = candidato;
+                menorDistancia = distancia;
+            }
         }
+        if (escolhido) return escolhido;
 
-        return candidatos[0];
+        // Nenhuma rotina aceita os argumentos: explica pelo primeiro parâmetro incompatível.
+        const candidato = candidatos[0];
+        for (let i = 0; i < candidato.argumentos.length; i++) {
+            const valor = await this.valorParaVerificacao(candidato.argumentos[i]);
+            const parametro = candidato.cabecalho.parametros[i];
+            if (!this.compativel(valor, parametro.tipo)) {
+                const tipoDoValor = valor !== null && typeof valor === 'object' ? valor[TIPO_ESTRUTURA] : undefined;
+                throw new ErroEmTempoDeExecucao(
+                    undefined,
+                    `A rotina "${candidato.cabecalho.texto}" espera ${this.artigoIndefinido(parametro.tipo)} ${parametro.tipo}, ` +
+                    `e "${this.descrever(candidato.argumentos[i])}" ${tipoDoValor ? `é ${this.artigoIndefinido(tipoDoValor)} ${tipoDoValor}` : `é ${this.descreverValorDeGlobal(valor).toLowerCase()}`}.`,
+                    linha
+                );
+            }
+        }
+        return candidato;
+    }
+
+    /** "um" ou "uma", pelo gênero da última letra do tipo: "uma caixa", "um número". */
+    private artigoIndefinido(tipo: string): string {
+        const substantivo = tipo.split(' ')[0];
+        return /a$|ção$|dade$|gem$/.test(substantivo) ? 'uma' : 'um';
+    }
+
+    /**
+     * Quão longe os tipos dos argumentos estão dos tipos dos parâmetros de uma rotina,
+     * em passos de tipo base: 0 quando são os mesmos tipos. `Infinity` se algum não for aceito.
+     */
+    private async distanciaDosArgumentos(candidato: CandidatoChamada): Promise<number> {
+        let distancia = 0;
+        for (let i = 0; i < candidato.argumentos.length; i++) {
+            const valor = await this.valorParaVerificacao(candidato.argumentos[i]);
+            const nomeTipo = candidato.cabecalho.parametros[i].tipo;
+            if (!this.compativel(valor, nomeTipo)) return Infinity;
+
+            const tipoDoValor = valor !== null && typeof valor === 'object' ? valor[TIPO_ESTRUTURA] : undefined;
+            if (!tipoDoValor) continue;
+            const tipo = this.tipos.resolverPorPrefixo(nomeTipo);
+            // Parâmetros de tipo desconhecido aceitam tudo, mas perdem para os de tipo conhecido.
+            distancia += tipo ? this.tipos.passosAte(tipoDoValor, tipo.nome) : PROFUNDIDADE_DESCONHECIDA;
+        }
+        return distancia;
     }
 
     private async aceitaArgumentos(candidato: CandidatoChamada): Promise<boolean> {
@@ -1626,7 +1670,7 @@ export class Interpretador implements VisitanteComumInterface {
      * @returns A decisão, em funções; `null` em rotinas.
      */
     private async executarRotina(candidatos: CandidatoChamada[], linha: number): Promise<any> {
-        const candidato = await this.escolherCandidato(candidatos);
+        const candidato = await this.escolherCandidato(candidatos, linha);
         const { cabecalho } = candidato;
 
         const contexto: { [nome: string]: Conceito } = {};
@@ -2029,11 +2073,14 @@ export class Interpretador implements VisitanteComumInterface {
                 this.erros.push(retornoOuErro);
             }
         } catch (erro: any) {
-            this.erros.push({
-                erroInterno: erro,
-                linha: -1,
-                hashArquivo: -1,
-            });
+            // Erros nas declarações já foram registrados, com a linha, por "executarUltimoEscopo".
+            if (!this.erros.some(registrado => registrado.erroInterno === erro)) {
+                this.erros.push({
+                    erroInterno: erro,
+                    linha: -1,
+                    hashArquivo: -1,
+                });
+            }
         }
     }
 }
