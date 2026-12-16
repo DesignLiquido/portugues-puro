@@ -30,6 +30,7 @@ import { AltereLetras } from "../declaracoes/altere-letras";
 import { Substitua } from "../declaracoes/substitua";
 import { Apare } from "../declaracoes/apare";
 import { RemovaAspas } from "../declaracoes/remova-aspas";
+import { Cite } from "../declaracoes/cite";
 import { Limpe } from "../declaracoes/limpe";
 import { Destrua } from "../declaracoes/destrua";
 import { Permute } from "../declaracoes/permute";
@@ -1661,6 +1662,14 @@ export class AvaliadorSintatico {
         return new Apare(verbo.linha, alvo, frase.lado, quantidade);
     }
 
+    /** Cite <referência>. */
+    private declaracaoCite(): Cite {
+        const verbo = this.avancarEDevolverAnterior();
+        const alvo = this.referencia(`Esperado o texto a citar após "${verbo.lexema}", como em "Cite a string."`);
+        this.consumirFimDeDeclaracao();
+        return new Cite(verbo.linha, alvo);
+    }
+
     /** Elimine os resíduos em|no|na|de|da|desta... <texto>: remove os caracteres ignoráveis das duas pontas. */
     private declaracaoElimineResiduos(): Apare {
         const verbo = this.avancarEDevolverAnterior();
@@ -1879,7 +1888,7 @@ export class AvaliadorSintatico {
      * O comando é guardado para ser executado se nenhuma rotina aceitar os tipos dos argumentos.
      */
     private alternativaNativa(inicio: number, verbo: string): Declaracao | undefined {
-        if (!['converta', 'crie', 'acrescente', 'anteponha', 'remova', 'insira', 'esvazie', 'limpe', 'destrua', 'obtenha', 'classifique', 'subdivida', 'encontre', 'permute', 'uppercase', 'lowercase', 'capitalize', 'substitua', 'elimine', ...verbosComEm, ...verbosComPara, 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
+        if (!['converta', 'crie', 'acrescente', 'anteponha', 'remova', 'insira', 'esvazie', 'limpe', 'destrua', 'obtenha', 'classifique', 'subdivida', 'encontre', 'permute', 'uppercase', 'lowercase', 'capitalize', 'substitua', 'elimine', 'cite', ...verbosComEm, ...verbosComPara, 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
             return undefined;
         }
 
@@ -1937,6 +1946,7 @@ export class AvaliadorSintatico {
                 if (verbo === 'permute') return this.declaracaoPermute();
                 if (verbo in verbosDeLetras) return this.declaracaoAltereLetras();
                 if (verbo === 'substitua') return this.declaracaoSubstitua();
+                if (verbo === 'cite') return this.declaracaoCite();
                 if (verbo === 'elimine' && this.lexemaEm(this.atual + 1) === 'os' && this.lexemaEm(this.atual + 2) === 'resíduos') {
                     return this.declaracaoElimineResiduos();
                 }

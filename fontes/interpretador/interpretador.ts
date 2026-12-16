@@ -21,6 +21,7 @@ import { AltereLetras } from "../declaracoes/altere-letras";
 import { Substitua } from "../declaracoes/substitua";
 import { Apare } from "../declaracoes/apare";
 import { RemovaAspas } from "../declaracoes/remova-aspas";
+import { Cite } from "../declaracoes/cite";
 import { Limpe } from "../declaracoes/limpe";
 import { Destrua } from "../declaracoes/destrua";
 import { Permute } from "../declaracoes/permute";
@@ -667,6 +668,24 @@ export class Interpretador implements VisitanteComumInterface {
         }
 
         await this.atribuirAoAlvo(declaracao.alvo, convertido, declaracao.linha);
+        return null;
+    }
+
+    async visitarDeclaracaoCite(declaracao: Cite): Promise<any> {
+        const texto = await this.avaliar(declaracao.alvo);
+        if (typeof texto !== 'string') {
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `"${this.descrever(declaracao.alvo)}" não é um texto, então não é possível citá-lo.`,
+                declaracao.linha
+            );
+        }
+        if (declaracao.alvo instanceof AcessoPossessivo) {
+            const dono = await this.avaliarDonoDoCampo(declaracao.alvo);
+            this.exigirCampoAlteravel(declaracao.alvo, dono, this.chaveCampo(dono, declaracao.alvo.campo), 'alterado', declaracao.linha);
+        }
+
+        await this.atribuirAoAlvo(declaracao.alvo, '"' + texto.split('"').join('""') + '"', declaracao.linha);
         return null;
     }
 

@@ -3,6 +3,7 @@ import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sint
 import { Interpretador } from "../fontes/interpretador/interpretador";
 import { Apare } from "../fontes/declaracoes/apare";
 import { RemovaAspas } from "../fontes/declaracoes/remova-aspas";
+import { Cite } from "../fontes/declaracoes/cite";
 import { Remova } from "../fontes/declaracoes/listas";
 import { Chamada } from "../fontes/declaracoes/chamada";
 
@@ -235,6 +236,87 @@ describe('Aparar textos', () => {
         it('Exige um texto', async () => {
             await executar(['Atribua 5 para um número.', 'Remova as aspas do número.']);
             expect(mensagemDeErro()).toBe('"número" não é um texto, então não é possível remover suas aspas.');
+        });
+    });
+
+    describe('Cite', () => {
+        it('"Cite a string."', () => {
+            const [declaracao] = analisar(['Cite a string.']);
+            expect(declaracao).toBeInstanceOf(Cite);
+            expect(declaracao.alvo.nome).toBe('string');
+        });
+
+        it('Campos de estruturas são aceitos como alvo', () => {
+            const [declaracao] = analisar(['Cite o valor desta ficha.']);
+            expect(declaracao.alvo.campo).toBe('valor');
+        });
+
+        it.each([
+            ['abc', '"abc"'],
+            ['diga "olá"', '"diga ""olá"""'],
+            ['', '""'],
+            ['"', '""""'],
+        ])('%s fica %s', async (texto, esperado) => {
+            const literal = '"' + texto.split('"').join('""') + '"';
+            const saidas = await executar([
+                `Atribua ${literal} para uma string.`,
+                'Cite a string.',
+                'Escreva a string.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual([esperado]);
+        });
+
+        it('"Remova as aspas" desfaz a citação', async () => {
+            const saidas = await executar([
+                'Atribua "a ""b"" c" para uma string.',
+                'Cite a string.',
+                'Cite a string.',
+                'Remova as aspas da string.',
+                'Remova as aspas da string.',
+                'Escreva a string.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['a "b" c']);
+        });
+
+        it('Altera campos de estruturas e textos recebidos por rotinas', async () => {
+            const saidas = await executar([
+                'Uma ficha é uma estrutura com uma string denominada valor.',
+                'Atribua "42" para o valor desta ficha.',
+                'Cite o valor desta ficha.',
+                'Escreva o valor desta ficha.',
+                'Rotina para que se prepare uma string:',
+                '  Cite a string.',
+                'Atribua "x" para um nome.',
+                'Prepare o nome.',
+                'Escreva o nome.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['"42"', '"x"']);
+        });
+
+        it('Uma rotina do usuário com o mesmo verbo tem precedência', async () => {
+            const saidas = await executar([
+                'Uma caixa é uma estrutura com um número denominado largura.',
+                'Rotina para que se cite uma caixa:',
+                '  Escreva "caixa".',
+                'Cite uma caixa.',
+                'Atribua "a" para uma string.',
+                'Cite a string.',
+                'Escreva a string.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['caixa', '"a"']);
+        });
+
+        it('Exige o texto a citar', () => {
+            expect(() => analisar(['Cite.'])).toThrow(/Esperado o texto a citar após "Cite"/);
+        });
+
+        it('Exige um texto', async () => {
+            await executar(['Atribua 5 para um número.', 'Cite o número.']);
+            expect(mensagemDeErro()).toBe('"número" não é um texto, então não é possível citá-lo.');
         });
     });
 });
