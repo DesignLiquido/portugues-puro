@@ -20,6 +20,13 @@ export interface DefinicaoTipo {
  */
 export const LISTA_DONA = Symbol('lista dona');
 
+/**
+ * Marca um item destruído com "Destrua", guardando a linha da destruição.
+ * Outros nomes podem continuar apontando para ele, como ponteiros soltos no
+ * compilador original; usar o item por meio deles é um erro.
+ */
+export const DESTRUIDO = Symbol('destruído');
+
 /** Preposições que encerram a parte de um nome que vai para o plural: "caixas de texto". */
 const preposicoesDoNome = new Set(['de', 'do', 'da', 'dos', 'das', 'em', 'no', 'na', 'nos', 'nas', 'com', 'para', 'sem', 'sob', 'sobre']);
 

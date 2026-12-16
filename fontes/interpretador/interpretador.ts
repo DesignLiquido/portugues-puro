@@ -30,7 +30,7 @@ import { ErroInterpretador } from "./erro-interpretador";
 import { EscopoExecucao } from "./escopo-execucao";
 import { EspacoVariaveis } from "./espaco-variaveis";
 import { PilhaEscoposExecucao } from "./pilha-escopos-execucao";
-import { LISTA_DONA, RegistroTipos, TIPO_ESTRUTURA, alternativasDoCampo } from "./registro-tipos";
+import { DESTRUIDO, LISTA_DONA, RegistroTipos, TIPO_ESTRUTURA, alternativasDoCampo } from "./registro-tipos";
 import { Conceito } from "./conceito";
 import { SinalDiga, SinalPare, SinalReitere, SinalRetorne } from "./sinais-controle";
 
@@ -88,6 +88,7 @@ export class Interpretador implements VisitanteComumInterface {
 
         for (const argumento of argumentos) {
             const valor = await this.avaliar(argumento); // Avalia o argumento.
+            this.exigirNaoDestruido(valor, argumento, 'escreva');
             formatoTexto += `${this.paraTexto(valor)} `; // Converte o valor do argumento para texto e concatena com o formato.
         }
 
@@ -187,6 +188,8 @@ export class Interpretador implements VisitanteComumInterface {
                 expressao.linha
             );
         }
+
+        this.exigirNaoDestruido(dono, expressao.dono, `o campo "${expressao.campo}" de`);
 
         if (typeof dono !== 'object' || Array.isArray(dono)) {
             throw new ErroEmTempoDeExecucao(
@@ -380,12 +383,32 @@ export class Interpretador implements VisitanteComumInterface {
      */
     private exigirItem(valor: any, construto: Construto, item: string, operacao: string): void {
         const tipo = valor !== null && typeof valor === 'object' ? valor[TIPO_ESTRUTURA] : undefined;
-        if (tipo && this.tipos.derivaDe(tipo, item)) return;
+        if (tipo && this.tipos.derivaDe(tipo, item)) {
+            this.exigirNaoDestruido(valor, construto, operacao);
+            return;
+        }
 
         const motivo = valor === undefined || valor === null ? 'é inexistente' : `não é do tipo "${item}"`;
         throw new ErroEmTempoDeExecucao(
             undefined,
             `"${this.descrever(construto)}" ${motivo}, então não pode ser usado em "${operacao}" em uma lista de itens do tipo "${item}".`,
+            construto.linha
+        );
+    }
+
+    /**
+     * Impede o uso de um item já destruído por meio de outro nome que ainda aponta para ele.
+     * @param uso O que se tentou fazer com o item, para a mensagem: "acrescente", "o campo "x" de".
+     */
+    private exigirNaoDestruido(valor: any, construto: Construto, uso: string): void {
+        if (valor === null || typeof valor !== 'object' || valor[DESTRUIDO] === undefined) return;
+
+        const usoDescrito = uso.startsWith('o campo') ? `acessar ${uso} "${this.descrever(construto)}"` : `usá-lo em "${uso}"`;
+        throw new ErroEmTempoDeExecucao(
+            undefined,
+            `"${this.descrever(construto)}" aponta para um item do tipo "${valor[TIPO_ESTRUTURA]}" ` +
+            `que foi destruído na linha ${valor[DESTRUIDO]}, então não é possível ${usoDescrito}. ` +
+            `Use "Crie" ou atribua outro item a "${this.descrever(construto)}" antes.`,
             construto.linha
         );
     }
@@ -657,10 +680,11 @@ export class Interpretador implements VisitanteComumInterface {
         const alvo = declaracao.alvo;
         const valor = await this.avaliar(alvo);
         if (valor === undefined || valor === null) return null; // Nada a destruir.
+        this.exigirNaoDestruido(valor, alvo, 'destrua');
 
         const tipo = typeof valor === 'object' ? valor[TIPO_ESTRUTURA] : undefined;
         if (this.tipos.itemDaLista(tipo)) {
-            this.destruirLista(valor, new Set());
+            this.destruirLista(valor, new Set(), declaracao.linha);
             return null;
         }
 
@@ -673,7 +697,7 @@ export class Interpretador implements VisitanteComumInterface {
             );
         }
 
-        this.destruirItem(valor, new Set());
+        this.destruirItem(valor, new Set(), declaracao.linha);
 
         // O item destruído passa a ser inexistente. Os campos que encadeiam listas
         // já foram atualizados quando o item saiu da sua lista.
@@ -688,10 +712,10 @@ export class Interpretador implements VisitanteComumInterface {
     }
 
     /** Destrói cada item de uma lista, que fica vazia. */
-    private destruirLista(lista: any, visitados: Set<any>): void {
+    private destruirLista(lista: any, visitados: Set<any>, linha: number): void {
         const item = this.tipos.itemDaLista(lista[TIPO_ESTRUTURA])!;
         for (let atual = lista[`primeiro ${item}`]; atual; atual = lista[`primeiro ${item}`]) {
-            this.destruirItem(atual, visitados);
+            this.destruirItem(atual, visitados, linha);
         }
     }
 
@@ -699,7 +723,7 @@ export class Interpretador implements VisitanteComumInterface {
      * Retira um item da sua lista e destrói os itens e listas que ele contém.
      * Campos de referência apontam para estruturas de outros donos e não são destruídos.
      */
-    private destruirItem(item: any, visitados: Set<any>): void {
+    private destruirItem(item: any, visitados: Set<any>, linha: number): void {
         if (visitados.has(item)) return;
         visitados.add(item);
 
@@ -713,17 +737,19 @@ export class Interpretador implements VisitanteComumInterface {
             const valor = item[campo.nome];
             const tipoCampo = valor !== null && typeof valor === 'object' ? valor[TIPO_ESTRUTURA] : undefined;
             if (this.tipos.itemDaLista(tipoCampo)) {
-                this.destruirLista(valor, visitados);
+                this.destruirLista(valor, visitados, linha);
             } else if (this.eItemDeLista(tipoCampo)) {
-                this.destruirItem(valor, visitados);
+                this.destruirItem(valor, visitados, linha);
                 item[campo.nome] = undefined;
             }
         }
+        item[DESTRUIDO] = linha;
     }
 
     async visitarDeclaracaoLimpe(declaracao: Limpe): Promise<any> {
         const alvo = declaracao.alvo;
         const valor = await this.avaliar(alvo);
+        this.exigirNaoDestruido(valor, alvo, 'limpe');
         if (this.esvaziarLista(valor)) return null;
 
         let tipoDeclarado: string | undefined;
@@ -1241,6 +1267,9 @@ export class Interpretador implements VisitanteComumInterface {
             const item = valor !== null && typeof valor === 'object' ? tipos.itemDaLista(valor[TIPO_ESTRUTURA]) : undefined;
             if (item) return itensDaLista(valor, item);
             if (chave !== '' && tipos.camposDeEncadeamento(this?.[TIPO_ESTRUTURA]).has(chave)) return undefined;
+            if (chave !== '' && valor !== null && typeof valor === 'object' && valor[DESTRUIDO] !== undefined) {
+                return `(${valor[TIPO_ESTRUTURA]} destruído)`;
+            }
             if (chave !== '' && tipos.camposReferencia(this?.[TIPO_ESTRUTURA]).has(chave) && valor !== null && typeof valor === 'object') {
                 return `(referência a ${valor[TIPO_ESTRUTURA] ?? 'estrutura'})`;
             }

@@ -83,18 +83,18 @@ describe('Destrua', () => {
         expect(saidas).toEqual(['[{"x":1},{"x":3}]', '3']);
     });
 
-    it('Uma lista tem todos os itens destruídos e fica vazia', async () => {
+    it('Uma lista tem todos os itens destruídos e fica vazia, e continua usável', async () => {
         const saidas = await executar([
             ...poligono,
-            'Atribua o primeiro vértice destes vértices deste polígono para um vértice guardado.',
             'Destrua os vértices deste polígono.',
             'Escreva o polígono.',
-            'Se o próximo vértice deste vértice guardado for inexistente, escreva "desligado".',
-            'Acrescente o vértice guardado aos outros vértices.',
-            'Escreva os outros vértices.',
+            'Crie o vértice.',
+            'Atribua 5 para o x deste vértice.',
+            'Acrescente o vértice aos vértices deste polígono.',
+            'Escreva os vértices deste polígono.',
         ]);
         expect(interpretador.erros).toHaveLength(0);
-        expect(saidas).toEqual(['{"vértices":[],"centro":{"x":9},"destaque":null}', 'desligado', '[{"x":1}]']);
+        expect(saidas).toEqual(['{"vértices":[],"centro":{"x":9},"destaque":null}', '[{"x":5}]']);
     });
 
     it('Destrói os itens e listas que o item contém, mas não os apontados por referências', async () => {
@@ -104,16 +104,16 @@ describe('Destrua', () => {
             'Atribua 7 para o x deste vértice destacado.',
             'Acrescente o vértice destacado aos vértices destacados.',
             'Atribua o vértice destacado ao destaque deste polígono.',
-            'Atribua o polígono para um polígono guardado.',
+            'Atribua o centro deste polígono para um centro guardado.',
             'Destrua o polígono.',
             'Se o polígono for inexistente, escreva "inexistente".',
             'Escreva os polígonos.',
-            'Escreva os vértices deste polígono guardado.',
-            'Se o centro deste polígono guardado for inexistente, escreva "centro destruído".',
             'Escreva os vértices destacados.',
+            'Escreva o x deste vértice destacado.',
+            'Escreva o centro guardado.',
         ]);
-        expect(interpretador.erros).toHaveLength(0);
-        expect(saidas).toEqual(['inexistente', '[]', '[]', 'centro destruído', '[{"x":7}]']);
+        expect(saidas).toEqual(['inexistente', '[]', '[{"x":7}]', '7']);
+        expect(interpretador.erros[0].erroInterno.message).toMatch(/"centro guardado" aponta para um item do tipo "vértice" que foi destruído/);
     });
 
     it('A rotina gerada pelo compilador original, escrita na linguagem, tem o mesmo efeito', async () => {
@@ -141,5 +141,66 @@ describe('Destrua', () => {
         expect(interpretador.erros[0].erroInterno.message).toBe(
             '"número" não é um item de lista nem uma lista, então não pode ser destruído. Para devolvê-lo ao valor inicial, use "Limpe".'
         );
+    });
+
+    describe('Uso depois de destruir', () => {
+        /** "o vértice guardado" e "o alvo desta caixa" continuam apontando para o vértice destruído na linha 7. */
+        const destruido = [
+            'Um vértice é uma lista com um número denominado x.',
+            'Uma caixa é uma estrutura com um vértice denominado canto e um vértice denominado alvo (referência).',
+            'Atribua 4 para o x deste vértice.',
+            'Acrescente o vértice aos vértices.',
+            'Atribua o vértice para um vértice guardado.',
+            'Atribua o vértice ao alvo desta caixa.',
+            'Destrua o vértice.',
+        ];
+
+        it.each([
+            ['Escreva o vértice guardado.', 'usá-lo em "escreva"', 'vértice guardado'],
+            ['Escreva o x deste vértice guardado.', 'acessar o campo "x" de "vértice guardado"', 'vértice guardado'],
+            ['Atribua 1 para o x deste alvo desta caixa.', 'acessar o campo "x" de "alvo de caixa"', 'alvo de caixa'],
+            ['Acrescente o vértice guardado aos outros vértices.', 'usá-lo em "acrescente"', 'vértice guardado'],
+            ['Insira o vértice guardado aos vértices após o vértice guardado.', 'usá-lo em "insira"', 'vértice guardado'],
+            ['Obtenha o vértice guardado desde os vértices.', 'usá-lo em "obtenha"', 'vértice guardado'],
+            ['Limpe o vértice guardado.', 'usá-lo em "limpe"', 'vértice guardado'],
+            ['Destrua o alvo desta caixa.', 'usá-lo em "destrua"', 'alvo de caixa'],
+        ])('Erro: "%s"', async (frase, uso, nome) => {
+            await executar([...destruido, frase]);
+            expect(interpretador.erros[0].erroInterno.message).toBe(
+                `"${nome}" aponta para um item do tipo "vértice" que foi destruído na linha 7, ` +
+                `então não é possível ${uso}. Use "Crie" ou atribua outro item a "${nome}" antes.`
+            );
+        });
+
+        it('Copiar, comparar, permutar e substituir o ponteiro continuam permitidos', async () => {
+            const saidas = await executar([
+                ...destruido,
+                'Escreva a caixa.',
+                'Atribua o vértice guardado para um outro vértice.',
+                'Se o outro vértice for o alvo desta caixa, escreva "mesmo item".',
+                'Se o vértice guardado não for inexistente, escreva "não é inexistente".',
+                'Permute o vértice guardado com o vértice.',
+                'Esvazie o vértice.',
+                'Crie o vértice guardado.',
+                'Atribua 2 para o x deste vértice guardado.',
+                'Escreva o vértice guardado.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual([
+                '{"canto":{"x":0},"alvo":"(vértice destruído)"}',
+                'mesmo item', 'não é inexistente', '{"x":2}',
+            ]);
+        });
+
+        it('Os itens destruídos junto com o dono também ficam marcados', async () => {
+            await executar([
+                'Um vértice é uma lista com um número denominado x.',
+                'Um polígono é uma lista com uns vértices.',
+                'Acrescente o vértice aos vértices deste polígono.',
+                'Destrua o polígono.',
+                'Escreva o x deste vértice.',
+            ]);
+            expect(interpretador.erros[0].erroInterno.message).toMatch(/"vértice" aponta para um item do tipo "vértice" que foi destruído na linha 4/);
+        });
     });
 });
