@@ -1,7 +1,7 @@
 import { Lexador } from "../fontes/lexador/lexador";
 import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
 import { Interpretador } from "../fontes/interpretador/interpretador";
-import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../fontes/declaracoes/listas";
+import { Acrescente, Anteponha, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../fontes/declaracoes/listas";
 import { Chamada } from "../fontes/declaracoes/chamada";
 import { Esvazie } from "../fontes/declaracoes/esvazie";
 import { pluraisDoTipo } from "../fontes/interpretador/registro-tipos";
@@ -827,6 +827,81 @@ describe('Listas', () => {
         ])('Erro: "%s"', async (frase, erro) => {
             await executar([...elementos(1, 2), 'Uma tarefa é uma lista.', frase]);
             expect(mensagemDeErro()).toMatch(erro);
+        });
+    });
+
+    describe('Anteponha', () => {
+        it('Análise', () => {
+            const [anteponha] = analisar(['Anteponha o caractere de espaço para a string desta linha de texto.']);
+            expect(anteponha).toBeInstanceOf(Anteponha);
+            expect(anteponha.valor.nome).toBe('caractere de espaço');
+            expect(anteponha.alvo.campo).toBe('string');
+        });
+
+        it('Põe um texto no início de outro', async () => {
+            const saidas = await executar([
+                'Atribua "42" para uma string.',
+                'Anteponha "-" para a string.',
+                'Anteponha 0 à string.',
+                'Escreva a string.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['0-42']);
+        });
+
+        it('Põe um item no início de uma lista, inclusive vazia', async () => {
+            const saidas = await executar([
+                ...tarefas,
+                'Crie uma tarefa urgente.',
+                'Atribua "urgente" para o título desta tarefa urgente.',
+                'Anteponha a tarefa urgente às tarefas.',
+                'Escreva o título desta primeira tarefa destas tarefas.',
+                'Escreva o título desta tarefa anterior desta próxima tarefa desta primeira tarefa destas tarefas.',
+                'Crie a tarefa urgente.',
+                'Anteponha a tarefa urgente às tarefas vazias.',
+                'Se a primeira tarefa destas tarefas vazias for a última tarefa destas tarefas vazias, escreva "um só item".',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['urgente', 'urgente', 'um só item']);
+        });
+
+        it('Acrescente e Anteponha movem todos os itens de outra lista, na mesma ordem', async () => {
+            const saidas = await executar([
+                ...tarefas,
+                'Crie uma tarefa extra.',
+                'Atribua "x" para o título desta tarefa extra.',
+                'Acrescente a tarefa extra às tarefas extras.',
+                'Crie a tarefa extra.',
+                'Atribua "y" para o título desta tarefa extra.',
+                'Acrescente a tarefa extra às tarefas extras.',
+                'Anteponha as tarefas extras às tarefas.',
+                'Escreva as tarefas extras.',
+                'Remova a primeira tarefa destas tarefas desde as tarefas.',
+                'Remova a primeira tarefa destas tarefas desde as tarefas.',
+                'Atribua a última tarefa destas tarefas para a tarefa.',
+                'Remova a tarefa desde as tarefas.',
+                'Acrescente a tarefa às tarefas extras.',
+                'Acrescente as tarefas extras às tarefas.',
+                'Escreva as tarefas.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual([
+                '[]',
+                '[{"título":"lavar","prioridade":2},{"título":"secar","prioridade":0},{"título":"passar","prioridade":5}]',
+            ]);
+        });
+
+        it('Erros', async () => {
+            await executar([...tarefas, 'Anteponha as tarefas às tarefas.']);
+            expect(mensagemDeErro()).toBe('Uma lista não pode ser anteposta a si mesma.');
+
+            interpretador = new Interpretador();
+            await executar([...tarefas, 'Anteponha a tarefa às tarefas.']);
+            expect(mensagemDeErro()).toMatch(/"tarefa" já está em uma lista/);
+
+            interpretador = new Interpretador();
+            await executar([...tarefas, 'Anteponha 5 às tarefas.']);
+            expect(mensagemDeErro()).toMatch(/"5" não é do tipo "tarefa", então não pode ser usado em "anteponha"/);
         });
     });
 

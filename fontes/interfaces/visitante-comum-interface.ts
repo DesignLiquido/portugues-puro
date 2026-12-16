@@ -15,7 +15,7 @@ import { Diga } from "../declaracoes/diga";
 import { Escreva } from "../declaracoes/escreva";
 import { Esvazie } from "../declaracoes/esvazie";
 import { Estrutura } from "../declaracoes/estrutura";
-import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../declaracoes/listas";
+import { Acrescente, Anteponha, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../declaracoes/listas";
 import { Limpe } from "../declaracoes/limpe";
 import { Permute } from "../declaracoes/permute";
 import { Preserve } from "../declaracoes/preserve";
@@ -29,6 +29,7 @@ import { Se } from "../declaracoes/se";
  */
 export interface VisitanteComumInterface {
     visitarDeclaracaoAcrescente(declaracao: Acrescente): Promise<any>;
+    visitarDeclaracaoAnteponha(declaracao: Anteponha): Promise<any>;
     visitarDeclaracaoAtribua(declaracao: Atribua): Promise<any>;
     visitarDeclaracaoAxioma(declaracao: Axioma): Promise<any>;
     visitarDeclaracaoChamada(declaracao: Chamada): Promise<any>;

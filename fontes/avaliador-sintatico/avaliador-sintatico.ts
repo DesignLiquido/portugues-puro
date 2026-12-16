@@ -23,7 +23,7 @@ import { ErroAvaliadorSintatico } from "./erro-avaliador-sintatico";
 
 import tiposDeSimbolos from "../tipos-de-simbolos";
 import { distintivos, pluraisDoTipo } from "../interpretador/registro-tipos";
-import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../declaracoes/listas";
+import { Acrescente, Anteponha, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../declaracoes/listas";
 import { Esvazie } from "../declaracoes/esvazie";
 import { Limpe } from "../declaracoes/limpe";
 import { Destrua } from "../declaracoes/destrua";
@@ -1466,6 +1466,17 @@ export class AvaliadorSintatico {
         throw this.erro(this.simboloAtual(), mensagemDeErro);
     }
 
+    /** Anteponha <expressão> para|ao|à|aos|às <referência>. */
+    private declaracaoAnteponha(): Anteponha {
+        const verbo = this.avancarEDevolverAnterior();
+        const valor = this.expressao(`Esperado um valor após "${verbo.lexema}".`);
+        const alvo = this.destinoAposPara(
+            `Esperado "para", "ao", "à", "aos" ou "às" após o valor em "${verbo.lexema}". Ex.: "Anteponha "-" para a string."`
+        );
+        this.consumirFimDeDeclaracao();
+        return new Anteponha(verbo.linha, valor, alvo);
+    }
+
     /** Remova <expressão> desde <referência>. */
     private declaracaoRemova(): Remova {
         const verbo = this.avancarEDevolverAnterior();
@@ -1504,7 +1515,7 @@ export class AvaliadorSintatico {
      * O comando é guardado para ser executado se nenhuma rotina aceitar os tipos dos argumentos.
      */
     private alternativaNativa(inicio: number, verbo: string): Declaracao | undefined {
-        if (!['converta', 'crie', 'acrescente', 'remova', 'insira', 'esvazie', 'limpe', 'destrua', 'obtenha', 'classifique', 'subdivida', 'permute', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
+        if (!['converta', 'crie', 'acrescente', 'anteponha', 'remova', 'insira', 'esvazie', 'limpe', 'destrua', 'obtenha', 'classifique', 'subdivida', 'permute', 'adicione', 'subtraia', 'multiplique', 'divida', 'atribua'].includes(verbo)) {
             return undefined;
         }
 
@@ -1549,6 +1560,7 @@ export class AvaliadorSintatico {
             case tiposDeSimbolos.IDENTIFICADOR:
                 if (verbo === 'crie') return this.declaracaoCrie();
                 if (verbo === 'acrescente') return this.declaracaoAcrescente();
+                if (verbo === 'anteponha') return this.declaracaoAnteponha();
                 if (verbo === 'remova') return this.declaracaoRemova();
                 if (verbo === 'insira') return this.declaracaoInsira();
                 if (verbo === 'esvazie') return this.declaracaoEsvazie();

@@ -21,7 +21,7 @@ import { Destrua } from "../declaracoes/destrua";
 import { Permute } from "../declaracoes/permute";
 import { Preserve } from "../declaracoes/preserve";
 import { Estrutura } from "../declaracoes/estrutura";
-import { Acrescente, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../declaracoes/listas";
+import { Acrescente, Anteponha, Classifique, Crie, Insira, Obtenha, Remova, Subdivida } from "../declaracoes/listas";
 import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
 import { DefinicaoRotina } from "../declaracoes/rotina";
 import { Se } from "../declaracoes/se";
@@ -971,22 +971,55 @@ export class Interpretador implements VisitanteComumInterface {
     }
 
     async visitarDeclaracaoAcrescente(declaracao: Acrescente): Promise<any> {
-        const valor = await this.avaliar(declaracao.valor);
-        const destino = await this.avaliar(declaracao.alvo);
+        await this.adicionarNaPonta(declaracao.valor, declaracao.alvo, 'fim', declaracao.linha);
+        return null;
+    }
 
-        // "Acrescente "!" ao nome.": concatena ao fim do texto.
+    async visitarDeclaracaoAnteponha(declaracao: Anteponha): Promise<any> {
+        await this.adicionarNaPonta(declaracao.valor, declaracao.alvo, 'início', declaracao.linha);
+        return null;
+    }
+
+    /**
+     * "Acrescente" e "Anteponha": põem um texto, um item ou os itens de outra lista
+     * no fim ou no início de um texto ou de uma lista.
+     */
+    private async adicionarNaPonta(origem: Construto, alvo: ReferenciaContexto | AcessoPossessivo, ponta: 'fim' | 'início', linha: number): Promise<void> {
+        const operacao = ponta === 'fim' ? 'acrescente' : 'anteponha';
+        const valor = await this.avaliar(origem);
+        const destino = await this.avaliar(alvo);
+
+        // "Acrescente "!" ao nome.", "Anteponha "-" para a string.": concatena ao texto.
         if (typeof destino === 'string') {
-            await this.atribuirAoAlvo(declaracao.alvo, destino + this.exigirTexto(valor, declaracao.valor), declaracao.linha);
-            return null;
+            const texto = this.exigirTexto(valor, origem);
+            await this.atribuirAoAlvo(alvo, ponta === 'fim' ? destino + texto : texto + destino, linha);
+            return;
         }
 
-        const item = this.exigirLista(destino, declaracao.alvo, 'acrescente');
-        this.exigirItem(valor, declaracao.valor, item, 'acrescente');
+        const item = this.exigirLista(destino, alvo, operacao);
 
-        this.exigirItemLivre(valor, declaracao.valor, declaracao.linha);
+        // Os itens de outra lista passam para esta, na mesma ordem, e a outra lista fica vazia.
+        let novos: any[];
+        if (this.tipos.itemDaLista(valor?.[TIPO_ESTRUTURA]) === item) {
+            if (valor === destino) {
+                throw new ErroEmTempoDeExecucao(undefined, `Uma lista não pode ser ${ponta === 'fim' ? 'acrescentada' : 'anteposta'} a si mesma.`, linha);
+            }
+            novos = [];
+            for (let atual = valor[`primeiro ${item}`]; atual; atual = valor[`primeiro ${item}`]) {
+                this.desligar(valor, item, atual);
+                novos.push(atual);
+            }
+        } else {
+            this.exigirItem(valor, origem, item, operacao);
+            this.exigirItemLivre(valor, origem, linha);
+            novos = [valor];
+        }
 
-        this.ligar(destino, item, valor, destino[`último ${item}`], undefined);
-        return null;
+        if (ponta === 'fim') {
+            for (const novo of novos) this.ligar(destino, item, novo, destino[`último ${item}`], undefined);
+        } else {
+            for (const novo of novos.reverse()) this.ligar(destino, item, novo, undefined, destino[`primeiro ${item}`]);
+        }
     }
 
     /**

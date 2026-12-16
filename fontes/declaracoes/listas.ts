@@ -23,6 +23,7 @@ export class Crie extends Declaracao {
 
 /**
  * Acrescenta um item ao fim de uma lista encadeada, "Acrescente o vértice aos vértices.",
+ * todos os itens de outra lista, "Acrescente os vértices novos aos vértices.",
  * ou um texto ao fim de outro, "Acrescente "!" ao nome."
  */
 export class Acrescente extends Declaracao {
@@ -179,5 +180,26 @@ export class Subdivida extends Declaracao {
 
     async aceitar(visitante: VisitanteComumInterface): Promise<any> {
         return await visitante.visitarDeclaracaoSubdivida(this);
+    }
+}
+
+/**
+ * O contrário de "Acrescente": põe um item no início de uma lista encadeada,
+ * "Anteponha o vértice aos vértices.", todos os itens de outra lista, na mesma ordem,
+ * "Anteponha os vértices novos aos vértices.", ou um texto no início de outro,
+ * "Anteponha "-" para a string."
+ */
+export class Anteponha extends Declaracao {
+    valor: Construto;
+    alvo: ReferenciaContexto | AcessoPossessivo;
+
+    constructor(linha: number, valor: Construto, alvo: ReferenciaContexto | AcessoPossessivo) {
+        super(linha);
+        this.valor = valor;
+        this.alvo = alvo;
+    }
+
+    async aceitar(visitante: VisitanteComumInterface): Promise<any> {
+        return await visitante.visitarDeclaracaoAnteponha(this);
     }
 }
