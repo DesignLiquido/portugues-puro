@@ -1,10 +1,11 @@
 /**
  * Os caracteres que têm nome na biblioteca original, como "a quebra de linha" e "a barra invertida".
  *
- * Gerado a partir das declarações "<nome> é um byte igual a <código>." da biblioteca padrão do
- * Português Puro original. Os códigos de 128 a 255 seguem a página de código Windows-1252, que é
- * a codificação da biblioteca original. Ficaram de fora os nomes com símbolos que não formam
- * palavras, como "&" e "@", e os poucos nomes com aspas.
+ * Gerado por ferramentas/gerar-caracteres-nomeados.ts a partir das declarações
+ * "<nome> é um byte igual a <código>." da biblioteca padrão do Português Puro original.
+ * Não altere à mão: rode o gerador de novo. Os códigos de 128 a 255 seguem a página de código
+ * Windows-1252, que é a codificação da biblioteca original. Ficaram de fora os nomes com símbolos
+ * que não formam palavras, como "&" e "@", e os poucos nomes com aspas.
  */
 export const caracteresNomeados: { [nome: string]: string } = {
     'caractere null': '\u0000',

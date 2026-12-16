@@ -72,3 +72,11 @@ yarn testes-unitarios
 para rodar os testes unitários.
 
 Os relatórios de cobertura de código ficam no diretório `/coverage/lcov-report/index.html`.
+
+#### Caracteres com nome
+
+A tabela de caracteres com nome (`fontes/interpretador/caracteres-nomeados.ts`), como "a quebra de linha" e "a vírgula", é gerada a partir da biblioteca padrão do [Português Puro original](https://github.com/leonelsanchesdasilva/Portugues-Puro). Para gerá-la de novo, execute:
+
+```
+yarn gerar-caracteres-nomeados "<caminho>/PAL-1000/Biblioteca padrão.pop"
+```

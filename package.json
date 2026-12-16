@@ -4,7 +4,8 @@
     "description": "Implementação em português de linguagem natural como interpretador, seguindo como inspiração o Plain English, criado por Gerry Rzeppa.",
     "main": "index.js",
     "scripts": {
-        "testes-unitarios": "jest --coverage"
+        "testes-unitarios": "jest --coverage",
+        "gerar-caracteres-nomeados": "ts-node ferramentas/gerar-caracteres-nomeados.ts"
     },
     "repository": {
         "type": "git",
