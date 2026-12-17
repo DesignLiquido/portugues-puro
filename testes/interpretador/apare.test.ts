@@ -120,11 +120,11 @@ describe('Aparar textos', () => {
                 'Remova os caracteres ignoráveis no início desde a segunda string.',
                 'Remova algum caractere ignorável final desde a terceira string.',
                 'Escreva "[" junto com a string junto com "]".',
-                'Escreva "[" junto com a quantidade de caracteres desta segunda string junto com "]".',
-                'Escreva "[" junto com a quantidade de caracteres desta terceira string junto com "]".',
+                'Escreva a quantidade de caracteres desta segunda string.',
+                'Escreva a quantidade de caracteres desta terceira string.',
             ]);
             expect(interpretador.erros).toHaveLength(0);
-            expect(saidas).toEqual(['[olá mundo]', '[12]', '[13]']);
+            expect(saidas).toEqual(['[olá mundo]', '12', '13']);
         });
 
         it('Um texto só de espaços fica vazio', async () => {

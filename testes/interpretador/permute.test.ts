@@ -93,9 +93,11 @@ describe('Permute', () => {
                 'Atribua 10 para um número.',
                 'Atribua 20 para um segundo número.',
                 'Permute o número com o segundo número.',
-                'Escreva o número junto com " " junto com o segundo número.',
+                'Escreva o número.',
+                'Escreva o segundo número.',
                 'Permute o numerador desta fração com o número.',
-                'Escreva o numerador desta fração junto com " " junto com o número.',
+                'Escreva o numerador desta fração.',
+                'Escreva o número.',
                 'Atribua 7 para o numerador desta segunda fração.',
                 'Permute a fração com a segunda fração.',
                 'Escreva a fração.',
@@ -103,7 +105,7 @@ describe('Permute', () => {
             ]);
             expect(interpretador.erros).toHaveLength(0);
             expect(saidas).toEqual([
-                '20 10', '20 1',
+                '20', '10', '20', '1',
                 '{"numerador":7,"denominador":0}',
                 '{"numerador":20,"denominador":4}',
             ]);
@@ -116,10 +118,11 @@ describe('Permute', () => {
                 'Atribua 9 para um mínimo.',
                 'Atribua 3 para um máximo.',
                 'Ordene o mínimo e o máximo.',
-                'Escreva o mínimo junto com " " junto com o máximo.',
+                'Escreva o mínimo.',
+                'Escreva o máximo.',
             ]);
             expect(interpretador.erros).toHaveLength(0);
-            expect(saidas).toEqual(['3 9']);
+            expect(saidas).toEqual(['3', '9']);
         });
 
         it('Listas trocam os seus itens, que passam a pertencer à outra lista', async () => {
@@ -147,11 +150,12 @@ describe('Permute', () => {
                 ...vertices,
                 'Atribua o primeiro vértice destes vértices para um vértice esquerdo.',
                 'Permute o vértice esquerdo com o vértice.',
-                'Escreva o x deste vértice esquerdo junto com " " junto com o x deste vértice.',
+                'Escreva o x deste vértice esquerdo.',
+                'Escreva o x deste vértice.',
                 'Escreva os vértices.',
             ]);
             expect(interpretador.erros).toHaveLength(0);
-            expect(saidas).toEqual(['3 1', '[{"x":1}]']);
+            expect(saidas).toEqual(['3', '1', '[{"x":1}]']);
         });
     });
 

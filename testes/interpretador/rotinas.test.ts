@@ -125,14 +125,33 @@ describe('Rotinas', () => {
             expect(argumentos[2].nome).toBe('contagem');
         });
 
-        it('Contrações correspondem a preposição + artigo: "do anterior" -> "de um número"', () => {
+        it('Contrações correspondem a preposição + artigo: "desse anterior" -> "de um número"', () => {
             const [, chamada] = analisar([
+                'Rotina para que se calcule o fatorial de um número:',
+                '  Retorne.',
+                'Calcule o fatorial desse anterior.'
+            ]);
+            expect(chamada).toBeInstanceOf(Chamada);
+            expect(chamada.candidatos[0].argumentos[0].nome).toBe('anterior');
+        });
+
+        it('"de o" corresponde a "de um"', () => {
+            const [, chamada] = analisar([
+                'Rotina para que se calcule o fatorial de um número:',
+                '  Retorne.',
+                'Calcule o fatorial de o anterior.'
+            ]);
+            expect(chamada).toBeInstanceOf(Chamada);
+            expect(chamada.candidatos[0].argumentos[0].nome).toBe('anterior');
+        });
+
+        it('Como no original, "do", "da", "dos" e "das" não são decompostas: fazem parte de nomes', () => {
+            const mensagem = erroSintatico([
                 'Rotina para que se calcule o fatorial de um número:',
                 '  Retorne.',
                 'Calcule o fatorial do anterior.'
             ]);
-            expect(chamada).toBeInstanceOf(Chamada);
-            expect(chamada.candidatos[0].argumentos[0].nome).toBe('anterior');
+            expect(mensagem).toContain('nenhuma rotina corresponde a "Calcule o fatorial do anterior"');
         });
 
         it('"ao" corresponde a "para um"', () => {
@@ -153,7 +172,7 @@ describe('Rotinas', () => {
             const [, chamada] = analisar([
                 'Rotina para que se obtenha um byte de uma string:',
                 '  Retorne.',
-                'Obtenha o caractere da string.'
+                'Obtenha o caractere dessa string.'
             ]);
             expect(chamada.candidatos[0].argumentos.map((a: any) => a.nome)).toEqual(['caractere', 'string']);
         });
@@ -173,7 +192,7 @@ describe('Rotinas', () => {
             const [, se] = analisar([
                 'Função para que se determine se uma caixa está dentro de uma segunda caixa:',
                 '  Diga sim.',
-                'Se a caixa não estiver dentro da segunda caixa, retorne.'
+                'Se a caixa não estiver dentro dessa segunda caixa, retorne.'
             ]);
             expect(se.condicao).toBeInstanceOf(ChamadaDecisor);
             expect(se.condicao.negada).toBe(true);
@@ -242,7 +261,7 @@ describe('Rotinas', () => {
                 '  Multiplique o número por 2;',
                 '  Escreva o número.',
                 'Atribua 4 para um valor.',
-                'Mostre o dobro do valor mais 1.',
+                'Mostre o dobro desse valor mais 1.',
                 'Escreva o valor.',
             ]);
             expect(interpretador.erros).toHaveLength(0);
@@ -273,9 +292,9 @@ describe('Rotinas', () => {
                 'Atribua 2 à coordenada X1 desta caixa.',
                 'Atribua 8 à coordenada X2 desta caixa.',
                 'Atribua 10 à coordenada X2 desta segunda caixa.',
-                'Se a caixa estiver dentro da segunda caixa, escreva "dentro".',
-                'Se a segunda caixa estiver dentro da caixa, escreva "errado".',
-                'Se a segunda caixa não estiver dentro da caixa, escreva "fora".',
+                'Se a caixa estiver dentro dessa segunda caixa, escreva "dentro".',
+                'Se a segunda caixa estiver dentro dessa caixa, escreva "errado".',
+                'Se a segunda caixa não estiver dentro dessa caixa, escreva "fora".',
             ]);
             expect(interpretador.erros).toHaveLength(0);
             expect(saidas).toEqual(['dentro', 'fora']);
@@ -312,7 +331,7 @@ describe('Rotinas', () => {
                 'Rotina para que se calcule o fatorial de um número usando um resultado:',
                 '  Se o número for menor ou igual a 1, atribua 1 ao resultado; retorne.',
                 '  Atribua o número menos 1 para um anterior.',
-                '  Calcule o fatorial do anterior usando o resultado.',
+                '  Calcule o fatorial desse anterior usando o resultado.',
                 '  Multiplique o resultado pelo número.',
                 'Atribua 0 para um total.',
                 'Calcule o fatorial de 5 usando o total.',
@@ -444,7 +463,7 @@ describe('Rotinas', () => {
                 'Rotina para que se alinhe uma caixa dentro de uma segunda caixa:',
                 '  Atribua a posição desta segunda caixa à posição desta caixa.',
                 'Atribua 5 à posição desta segunda caixa.',
-                'Alinhe a caixa dentro da segunda caixa.',
+                'Alinhe a caixa dentro dessa segunda caixa.',
                 'Escreva a posição desta caixa.',
             ]);
             expect(interpretador.erros).toHaveLength(0);
@@ -471,9 +490,9 @@ describe('Rotinas', () => {
                 '  Atribua a posição Y desta segunda caixa à posição Y desta caixa.',
                 'Atribua 5 à posição X desta segunda caixa.',
                 'Atribua 7 à posição Y desta segunda caixa.',
-                'Centralize a caixa dentro da segunda caixa (horizontalmente).',
+                'Centralize a caixa dentro dessa segunda caixa (horizontalmente).',
                 'Escreva a caixa.',
-                'Centralize a caixa dentro da segunda caixa (verticalmente).',
+                'Centralize a caixa dentro dessa segunda caixa (verticalmente).',
                 'Escreva a caixa.',
             ]);
             expect(interpretador.erros).toHaveLength(0);
@@ -625,7 +644,7 @@ describe('Rotinas', () => {
                 'Atribua o segundo nó ao próximo nó deste nó.',
                 'Atribua o terceiro nó ao próximo nó deste segundo nó.',
                 'Atribua 0 para um total.',
-                'Some os valores a partir do nó usando o total.',
+                'Some os valores a partir desse nó usando o total.',
                 'Escreva o total.',
             ]);
             expect(interpretador.erros).toHaveLength(0);
@@ -734,14 +753,15 @@ describe('Rotinas', () => {
                 'Rotina para que se teste uma fração:',
                 '  Preserve a fração.',
                 '  Atribua 99 para o numerador desta fração.',
-                '  Escreva o numerador desta fração junto com "/" junto com o numerador desta fração original.',
+                '  Escreva o numerador desta fração.',
+                '  Escreva o numerador desta fração original.',
                 '  Atribua 5 para o denominador desta fração original.',
                 'Atribua 3 para o numerador desta fração.',
                 'Teste a fração.',
                 'Escreva a fração.',
             ]);
             expect(interpretador.erros).toHaveLength(0);
-            expect(saidas).toEqual(['99/3', '{"numerador":3,"denominador":5}']);
+            expect(saidas).toEqual(['99', '3', '{"numerador":3,"denominador":5}']);
         });
 
         it('Campos passados como argumentos também são protegidos', async () => {
@@ -787,6 +807,74 @@ describe('Rotinas', () => {
             [['Rotina para que se teste um número:', '  Se o número for 1, preserve o número.'], /não pode ser usado dentro de uma condição/],
         ])('Erro: %j', (linhas, erro) => {
             expect(erroSintatico(linhas)).toMatch(erro);
+        });
+    });
+
+    describe('Rotina principal', () => {
+        it('"execute o programa" é executada automaticamente, depois das declarações de alto nível', async () => {
+            const saidas = await executar([
+                'Escreva "antes".',
+                'Rotina para que se execute o programa:',
+                '  Escreva "principal".',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['antes', 'principal']);
+        });
+
+        it('Com a rotina principal, a indentação não encerra o corpo: só um cabeçalho, um tipo ou uma global', async () => {
+            const saidas = await executar([
+                'Rotina para que se cumprimente:',
+                'Escreva "olá".',
+                'Uma contagem é um número.',
+                'Rotina para que se execute o programa:',
+                'Cumprimente.',
+                'Atribua 3 para uma contagem.',
+                'Escreva a contagem.',
+                'O fatorial é um número.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['olá', '3']);
+        });
+
+        it('O exemplo do fatorial, como no original', async () => {
+            const saidas = await executar([
+                'O fatorial é um número.',
+                '',
+                'Rotina para que se calcule o fatorial de um número:',
+                '  Atribua 1 para o fatorial.',
+                '  Se o número for menor do que 2, retorne.',
+                '  Atribua 2 para um número denominado contador.',
+                '  Itere.',
+                '    Multiplique o fatorial pelo contador.',
+                '    Adicione 1 ao contador.',
+                '    Se o contador for maior do que o número, pare.',
+                '  Reitere.',
+                '',
+                'Rotina para que se execute o programa:',
+                '  Atribua 5 para um número denominado número.',
+                '  Calcule o fatorial desse número.',
+                '  Escreva o fatorial.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['120']);
+        });
+
+        it('Sem a rotina principal, o corpo termina no fim da indentação', async () => {
+            const saidas = await executar([
+                'Rotina para que se cumprimente:',
+                '  Escreva "olá".',
+                'Escreva "fora".',
+            ]);
+            expect(saidas).toEqual(['fora']);
+        });
+
+        it('Erro: chamar "execute o programa" no fim do código faria parte da própria rotina', () => {
+            expect(erroSintatico([
+                'Rotina para que se execute o programa:',
+                '  Escreva "oi".',
+                '',
+                'Execute o programa.',
+            ])).toContain('A rotina "execute o programa" é executada automaticamente e não deve ser chamada.');
         });
     });
 });

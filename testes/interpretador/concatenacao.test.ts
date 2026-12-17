@@ -78,10 +78,6 @@ describe('Concatenação de textos', () => {
             ['o nome junto com " " junto com o sobrenome', 'Ana Lima'],
             ['"Olá, " seguido do nome seguido de "!"', 'Olá, Ana!'],
             ['o nome juntamente com " " acompanhado do sobrenome', 'Ana Lima'],
-            ['"Itens: " junto com 3', 'Itens: 3'],
-            ['2 mais 3 junto com " itens"', '5 itens'],
-            ['7 dividido por 2 junto com "!"', '3.5!'],
-            ['"Pronto: " junto com sim', 'Pronto: sim'],
             ['"" junto com ""', ''],
         ])('"Escreva %s." escreve "%s"', async (expressao, esperado) => {
             const saidas = await executar([...preparacao, `Escreva ${expressao}.`]);
@@ -95,7 +91,8 @@ describe('Concatenação de textos', () => {
                 'Uma pessoa é uma estrutura com uma string denominada nome e um número denominado idade.',
                 'Atribua o nome junto com " " junto com o sobrenome para o nome desta pessoa.',
                 'Atribua 30 para a idade desta pessoa.',
-                'Atribua o nome desta pessoa seguido de ", " seguido da idade desta pessoa seguido de " anos" para uma frase.',
+                'Converta a idade desta pessoa para uma string denominada idade textual.',
+                'Atribua o nome desta pessoa seguido de ", " seguido da idade textual seguido de " anos" para uma frase.',
                 'Escreva a frase.',
             ]);
             expect(interpretador.erros).toHaveLength(0);
@@ -123,6 +120,44 @@ describe('Concatenação de textos', () => {
             expect(saidas).toEqual(['Olá, Ana Lima!']);
         });
 
+        it('Números são convertidos explicitamente antes de concatenados', async () => {
+            const saidas = await executar([
+                'Uma contagem é um número.',
+                'Atribua 3 para uma contagem.',
+                'Adicione 4 à contagem.',
+                'Converta a contagem para uma string denominada total.',
+                'Escreva "A contagem é " junto com o total junto com ".".',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['A contagem é 7.']);
+        });
+
+        it.each([
+            'converta um número para uma string',
+            'atribua um número para uma string',
+        ])('Com a rotina "%s", números são concatenados por ela, como no original', async (cabecalho) => {
+            const saidas = await executar([
+                `Rotina para que se ${cabecalho}:`,
+                '  Se o número for 2, atribua "dois" para a string; retorne.',
+                '  Atribua "outro" para a string.',
+                'Atribua 2 para um número.',
+                'Escreva "Itens: " junto com o número junto com " e " junto com 3.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['Itens: dois e outro']);
+        });
+
+        it('Com a rotina "converta um sinalizador para uma string", sinalizadores são concatenados por ela', async () => {
+            const saidas = await executar([
+                'Rotina para que se converta um sinalizador para uma string:',
+                '  Se o sinalizador for sim, atribua "ligado" para a string; retorne.',
+                '  Atribua "desligado" para a string.',
+                'Escreva "Estado: " junto com sim.',
+            ]);
+            expect(interpretador.erros).toHaveLength(0);
+            expect(saidas).toEqual(['Estado: ligado']);
+        });
+
         it('Uma linha no estilo da biblioteca original', async () => {
             const saidas = await executar([
                 'Uma representação interna é uma string.',
@@ -148,8 +183,23 @@ describe('Concatenação de textos', () => {
             expect(interpretador.erros[0].erroInterno.message).toMatch(/"desconhecido" não pode ser concatenado: não tem valor/);
         });
 
+        it.each([
+            ['"Itens: " junto com 3', '"3" é um número e não pode ser concatenado: "junto com" só junta textos.'],
+            ['2 mais 3 junto com " itens"', 'é um número e não pode ser concatenado'],
+            ['"Pronto: " junto com sim', '"sim" é um sinalizador e não pode ser concatenado'],
+        ])('Como no original, "junto com" não converte números nem sinalizadores: "Escreva %s."', async (expressao, mensagem) => {
+            await executar([`Escreva ${expressao}.`]);
+            expect(interpretador.erros[0].erroInterno.message).toContain(mensagem);
+        });
+
+        it('O erro de concatenação de um número sugere a conversão', async () => {
+            await executar(['Atribua 3 para uma contagem.', 'Escreva "A contagem é " junto com a contagem.']);
+            expect(interpretador.erros[0].erroInterno.message).toContain('Converta o contagem para uma string denominada texto.');
+            expect(interpretador.erros[0].erroInterno.message).toContain('Rotina para que se converta um número para uma string:');
+        });
+
         it('Um texto concatenado não pode ser usado em aritmética', async () => {
-            await executar(['Escreva "Total: " junto com 2 mais 3.']);
+            await executar(['Atribua "2" para um texto.', 'Escreva "Total: " junto com o texto mais 3.']);
             expect(interpretador.erros[0].erroInterno.message).toMatch(/Um texto concatenado não pode ser usado em "mais"/);
         });
 

@@ -90,11 +90,11 @@ export async function analisarPrograma(arquivos: ArquivoFonte[], executar = fals
 }
 
 /**
- * Executa o programa chamando a rotina "execute o programa", como faz o original.
+ * Executa o programa. Como no original, o interpretador chama a rotina "execute o programa" sozinho.
  * Devolve o primeiro erro de execução, "ok" ou "tempo esgotado".
  */
 async function executarPrograma(arquivos: ArquivoFonte[], limiteMs: number): Promise<Falha | 'ok' | 'tempo esgotado'> {
-    const { linhas, origem } = concatenar([...arquivos, { nome: '(início)', texto: 'Execute o programa.' }]);
+    const { linhas, origem } = concatenar(arquivos);
     const simbolos = new Lexador().mapear(linhas).simbolos;
     // Com recuperação: as declarações que não puderam ser lidas ficam de fora, e as demais são executadas.
     const declaracoes = new AvaliadorSintatico().analisarComRecuperacao(simbolos);

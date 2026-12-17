@@ -98,16 +98,17 @@ describe('Frações literais', () => {
             '  Um número denominado número de cima sob o numerador e',
             '  Um número denominado número de baixo sob o denominador.',
             'Rotina para que se vire para uma fração:',
-            '  Escreva o número de cima desta fração junto com "/" junto com o número de baixo desta fração.',
+            '  Escreva o número de cima desta fração.',
+            '  Escreva o número de baixo desta fração.',
             '  Atribua 5 ao número de cima desta fração.',
             '  Escreva o numerador desta fração.',
             '  Escreva a fração.',
             'Vire para 1/48.',
         ]);
         expect(interpretador.erros).toEqual([]);
-        expect(saidas[0]).toBe('1/48');
-        expect(saidas[1]).toBe('5');
-        expect(saidas[2]).not.toMatch(/número de cima/);
+        expect(saidas.slice(0, 2)).toEqual(['1', '48']);
+        expect(saidas[2]).toBe('5');
+        expect(saidas[3]).not.toMatch(/número de cima/);
     });
 
     it('"ou" entre campos sobrepõe o campo ao anterior, ou ao campo indicado por "sob"', async () => {

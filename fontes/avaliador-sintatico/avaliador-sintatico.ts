@@ -184,12 +184,15 @@ const palavrasDeOrdem = ['próximo', 'próxima', 'primeiro', 'primeira', 'últim
 const iniciosDeCabecalho = ['rotina', 'função', 'procedimento'];
 
 /**
- * Contrações e as palavras que elas juntam. Em chamadas, "da segunda caixa"
+ * Contrações e as palavras que elas juntam. Em chamadas, "dessa segunda caixa"
  * corresponde a "de uma segunda caixa" no cabeçalho, e "ao número" a "para um número".
+ *
+ * Como no compilador original, "do", "da", "dos" e "das" não são decompostas: fazem parte
+ * de nomes de tipos e variáveis, como "casa do joão" e "botão do mouse". Para passar um argumento,
+ * a chamada usa "de o" ou "desse": "Calcule o fatorial desse número".
  */
 const contracoes: { [contracao: string]: [string, string] } = {
     ao: ['a', 'o'], 'à': ['a', 'a'], aos: ['a', 'os'], 'às': ['a', 'as'],
-    do: ['de', 'o'], da: ['de', 'a'], dos: ['de', 'os'], das: ['de', 'as'],
     no: ['em', 'o'], na: ['em', 'a'], nos: ['em', 'os'], nas: ['em', 'as'],
     pelo: ['por', 'o'], pela: ['por', 'a'], pelos: ['por', 'os'], pelas: ['por', 'as'],
     dum: ['de', 'um'], duma: ['de', 'uma'], num: ['em', 'um'], numa: ['em', 'uma'],
@@ -280,6 +283,12 @@ export class AvaliadorSintatico {
     /** A rotina cujo corpo está sendo analisado, se houver. */
     private rotinaAtual: DefinicaoRotina | null = null;
     /**
+     * A rotina principal, "Rotina para que se execute o programa:", se o programa tiver uma.
+     * Com ela, os corpos das rotinas seguem as regras do compilador original: terminam no próximo
+     * cabeçalho, definição de tipo ou variável global, e não no fim da indentação.
+     */
+    private rotinaPrincipal: DefinicaoRotina | null = null;
+    /**
      * Palavras que encerram nomes enquanto um argumento de chamada é lido.
      * Em "Pinte a espiral regressivamente.", com o cabeçalho
      * "pinte uma espiral regressivamente", o nome do argumento é só "espiral".
@@ -349,7 +358,13 @@ export class AvaliadorSintatico {
         return tipos.some(tipo => this.verificarTipoSimboloAtual(tipo));
     }
 
-    private verificarSeSimboloAtualEIgualA(...argumentos: string[]): boolean { // Verifica se o tipo do símbolo atual é igual a algum dos tipos passados como argumento
+    /**
+     * Verifica se o tipo do símbolo atual é igual a algum dos tipos passados como argumento.
+     * Se for, avança o ponteiro de leitura.
+     * @param argumentos Os tipos de símbolos aceitos.
+     * @returns Verdadeiro se o símbolo atual for de algum dos tipos.
+     */
+    private verificarSeSimboloAtualEIgualA(...argumentos: string[]): boolean {
         for (let i = 0; i < argumentos.length; i++) {
             const tipoAtual = argumentos[i];
             if (this.verificarTipoSimboloAtual(tipoAtual)) {
@@ -361,17 +376,34 @@ export class AvaliadorSintatico {
         return false;
     }
 
-    private avancarEDevolverAnterior(): Simbolo { // Avança o ponteiro de leitura e devolve o símbolo anterior
+    /**
+     * Avança o ponteiro de leitura e devolve o símbolo anterior.
+     * @returns O símbolo em que o ponteiro estava.
+     */
+    private avancarEDevolverAnterior(): Simbolo {
         if (this.atual < this.simbolos.length) this.atual += 1;
         return this.simbolos[this.atual - 1];
     }
 
-    private consumir(tipo: string, mensagemDeErro: string): Simbolo { // Verifica se o tipo do símbolo atual é igual ao tipo passado como argumento.
+    /**
+     * Verifica se o tipo do símbolo atual é igual ao tipo passado como argumento.
+     * Se for, avança o ponteiro de leitura; se não for, lança um erro.
+     * @param tipo O tipo de símbolo esperado.
+     * @param mensagemDeErro A mensagem do erro, se o símbolo atual não for do tipo.
+     * @returns O símbolo consumido.
+     */
+    private consumir(tipo: string, mensagemDeErro: string): Simbolo {
         if (this.verificarTipoSimboloAtual(tipo)) return this.avancarEDevolverAnterior(); // Se for, avança o ponteiro de leitura e devolve o símbolo anterior.
         throw this.erro(this.simboloAtual(), mensagemDeErro); // Se não for, lança uma exceção.
     }
 
-    private consumirUmDe(tipos: string[], mensagemDeErro: string): Simbolo { // Como `consumir`, mas aceita qualquer um dos tipos passados como argumento.
+    /**
+     * Como `consumir`, mas aceita qualquer um dos tipos passados como argumento.
+     * @param tipos Os tipos de símbolos aceitos.
+     * @param mensagemDeErro A mensagem do erro, se o símbolo atual não for de nenhum dos tipos.
+     * @returns O símbolo consumido.
+     */
+    private consumirUmDe(tipos: string[], mensagemDeErro: string): Simbolo {
         for (const tipo of tipos) {
             if (this.verificarTipoSimboloAtual(tipo)) return this.avancarEDevolverAnterior();
         }
@@ -1631,6 +1663,7 @@ export class AvaliadorSintatico {
         this.cabecalhos = [];
         this.catalogoRotinas.limpar();
         this.rotinasPorInicio = new Map();
+        this.rotinaPrincipal = null;
 
         let indice = 0;
         while (indice < this.simbolos.length) {
@@ -1664,6 +1697,10 @@ export class AvaliadorSintatico {
             }
 
             rotina.fimCabecalhos = this.atual;
+            if (!rotina.eFuncao && rotina.cabecalhos.some(cabecalho => this.eCabecalhoPrincipal(cabecalho))) {
+                rotina.ePrincipal = true;
+                this.rotinaPrincipal = rotina;
+            }
             this.catalogoRotinas.registrarRotina(rotina);
             this.cabecalhos.push(...rotina.cabecalhos);
             this.rotinasPorInicio.set(indice, rotina);
@@ -1674,7 +1711,35 @@ export class AvaliadorSintatico {
     }
 
     /**
-     * Uma definição de rotina: cabeçalhos e o corpo indentado logo abaixo.
+     * Verifica se o cabeçalho é o da rotina principal: "Rotina para que se execute o programa:".
+     * @param cabecalho O cabeçalho a verificar.
+     * @returns Verdadeiro se o cabeçalho for "execute o programa", sem parâmetros.
+     */
+    private eCabecalhoPrincipal(cabecalho: Cabecalho): boolean {
+        const palavras = cabecalho.unidades.map(unidade => unidade.tipo === 'palavra' ? normalizarPalavra(unidade.lexema.toLowerCase()) : '');
+        return palavras.join(' ') === 'execute o programa';
+    }
+
+    /**
+     * Verifica se o corpo de uma rotina termina no símbolo do índice.
+     *
+     * Sem rotina principal, o corpo é formado pelas linhas indentadas logo abaixo do cabeçalho.
+     * Com ela, como no compilador original, a indentação não importa: o corpo vai até o próximo
+     * cabeçalho de rotina, definição de tipo ("Uma contagem é um número.") ou variável global
+     * ("O fatorial é um número.").
+     * @param indice O índice do símbolo que inicia a próxima declaração.
+     * @returns Verdadeiro se o símbolo não faz mais parte do corpo.
+     */
+    private fimDoCorpoDaRotina(indice: number): boolean {
+        const simbolo = this.simbolos[indice];
+        if (simbolo === undefined || this.tamanhoInicioCabecalho(indice)) return true;
+        if (!this.rotinaPrincipal) return simbolo.coluna === 0;
+        return simbolo.tipo === tiposDeSimbolos.ARTIGOS_DEFINIDOS || simbolo.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS;
+    }
+
+    /**
+     * Uma definição de rotina: cabeçalhos e o corpo logo abaixo.
+     * Veja `fimDoCorpoDaRotina` para onde o corpo termina.
      */
     private declaracaoRotina(): DefinicaoRotina {
         const inicio = this.simboloAtual();
@@ -1687,11 +1752,21 @@ export class AvaliadorSintatico {
         this.atual = rotina.fimCabecalhos;
         this.rotinaAtual = rotina;
         try {
-            for (let simbolo = this.simboloAtual(); simbolo !== undefined && simbolo.coluna > 0 && !this.tamanhoInicioCabecalho(this.atual); simbolo = this.simboloAtual()) {
-                if (simbolo.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS) {
+            for (let simbolo = this.simboloAtual(); !this.fimDoCorpoDaRotina(this.atual); simbolo = this.simboloAtual()) {
+                if (simbolo!.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS) {
                     throw this.erro(simbolo, `Definições de tipos não podem ficar dentro de rotinas.`);
                 }
-                rotina.corpo.push(this.resolverDeclaracao());
+                const declaracao = this.resolverDeclaracao();
+                if (rotina.ePrincipal && declaracao instanceof Chamada && declaracao.candidatos.some(candidato => candidato.cabecalho.rotina === rotina)) {
+                    throw this.erro(
+                        simbolo,
+                        `A rotina "execute o programa" é executada automaticamente e não deve ser chamada. ` +
+                        `Como no compilador original, uma rotina só termina no próximo cabeçalho de rotina, definição de tipo ` +
+                        `ou variável global, e não no fim da indentação: aqui, "Execute o programa." faria parte da própria rotina, ` +
+                        `chamando-a sem fim. Remova esta linha.`
+                    );
+                }
+                rotina.corpo.push(declaracao);
             }
         } finally {
             this.rotinaAtual = null;
@@ -2644,12 +2719,27 @@ export class AvaliadorSintatico {
     /**
      * Avança pelo menos um símbolo e depois até o próximo símbolo da coluna 0,
      * onde começa a próxima declaração de alto nível, ou até um cabeçalho de rotina.
+     * Com a rotina principal, como os corpos não terminam na indentação, avança até o próximo
+     * cabeçalho, definição de tipo ou variável global no início de uma linha.
      */
     private sincronizar(): void {
         this.atual++;
-        while (this.atual < this.simbolos.length && this.simbolos[this.atual].coluna !== 0 && !this.tamanhoInicioCabecalho(this.atual)) {
+        while (this.atual < this.simbolos.length && !this.inicioDeDeclaracaoDeAltoNivel(this.atual)) {
             this.atual++;
         }
+    }
+
+    /**
+     * Verifica se uma declaração de alto nível pode começar no símbolo do índice.
+     * @param indice O índice do símbolo.
+     * @returns Verdadeiro se o símbolo inicia um cabeçalho ou, sem rotina principal, está na coluna 0;
+     * com ela, se inicia uma definição de tipo ou variável global na coluna 0.
+     */
+    private inicioDeDeclaracaoDeAltoNivel(indice: number): boolean {
+        const simbolo = this.simbolos[indice];
+        if (this.tamanhoInicioCabecalho(indice)) return true;
+        if (simbolo.coluna !== 0) return false;
+        return !this.rotinaPrincipal || simbolo.tipo === tiposDeSimbolos.ARTIGOS_DEFINIDOS || simbolo.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS;
     }
 
     private analisarSimbolos(simbolos: Simbolo[]): Declaracao[] {

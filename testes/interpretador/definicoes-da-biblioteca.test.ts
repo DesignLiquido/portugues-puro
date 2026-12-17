@@ -274,7 +274,7 @@ describe('Definições da biblioteca original', () => {
             'Rotina para que se mostre a raiz duma listagem:',
             '  Escreva o x desta listagem.',
             'Atribua 9 ao x duma listagem.',
-            'Mostre a raiz da listagem.',
+            'Mostre a raiz dessa listagem.',
         ]);
         expect(saidas).toEqual(['9']);
     });

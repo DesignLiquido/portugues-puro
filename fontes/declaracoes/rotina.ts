@@ -24,7 +24,9 @@ export type UnidadeCabecalho =
  *     Se a largura desta caixa for maior do que 100, diga sim.
  *     Diga não.
  *
- * O corpo é formado pelas linhas indentadas logo abaixo do cabeçalho.
+ * O corpo é formado pelas linhas indentadas logo abaixo do cabeçalho. Em programas com a rotina
+ * principal ("Rotina para que se execute o programa:"), como no compilador original, o corpo vai
+ * até o próximo cabeçalho, definição de tipo ou variável global, independentemente da indentação.
  */
 export type TipoRotina = 'procedimento' | 'decisora' | 'funcao';
 
@@ -43,6 +45,11 @@ export class DefinicaoRotina extends Declaracao {
     fimCabecalhos: number;
     /** Identificadores de rotinas referenciadas via "Empregue". */
     empregos: string[];
+    /**
+     * Se é a rotina principal, "Rotina para que se execute o programa:". Como no compilador
+     * original, ela é executada automaticamente, depois das declarações de alto nível.
+     */
+    ePrincipal: boolean;
 
     constructor(linha: number, eFuncao: boolean) {
         super(linha);
@@ -54,6 +61,7 @@ export class DefinicaoRotina extends Declaracao {
         this.ehCallback = false;
         this.fimCabecalhos = -1;
         this.empregos = [];
+        this.ePrincipal = false;
     }
 
     async aceitar(visitante: VisitanteComumInterface): Promise<any> {

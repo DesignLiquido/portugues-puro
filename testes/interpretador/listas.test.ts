@@ -223,7 +223,7 @@ describe('Listas', () => {
                 '    Adicione 1 ao total.',
                 '    Atribua o próximo vértice deste vértice para o vértice.',
                 '  Reitere.',
-                '  Escreva "total: " junto com o total.',
+                '  Escreva o total.',
                 '',
                 'Rotina para que se acrescente um número para um polígono:',
                 '  Crie um vértice.',
@@ -236,7 +236,7 @@ describe('Listas', () => {
                 'Escreva o polígono.',
             ]);
             expect(interpretador.erros).toHaveLength(0);
-            expect(saidas).toEqual(['total: 2', '{"vértices":[{"x":3},{"x":7}],"nome":""}']);
+            expect(saidas).toEqual(['2', '{"vértices":[{"x":3},{"x":7}],"nome":""}']);
         });
 
         it('Nomes compostos e plurais irregulares', async () => {

@@ -14,6 +14,7 @@ import { Atribua } from "../declaracoes/atribua";
 import { Axioma } from "../declaracoes/axioma";
 import { Chamada } from "../declaracoes/chamada";
 import { CandidatoChamada } from "../interfaces/candidato-chamada";
+import { Cabecalho } from "../interfaces/cabecalho";
 import { Converta } from "../declaracoes/converta";
 import { Itere, Pare, Reitere, Retorne } from "../declaracoes/controle-fluxo";
 import { Declaracao } from "../declaracoes/declaracao";
@@ -89,6 +90,8 @@ export class Interpretador implements VisitanteComumInterface {
      */
     limiteChamadasAninhadas: number = 1_000;
     private chamadasAninhadas: number = 0;
+    /** As rotinas do programa em interpretação. "Junto com" procura entre elas as conversões para texto. */
+    private rotinasDoPrograma: DefinicaoRotina[] = [];
     /**
      * As funções de bibliotecas do sistema que "Processe" pode chamar, pela chave de
      * `chaveFuncaoExterna`: "kernel32.dll/MulDiv". Quem usa o interpretador pode acrescentar outras.
@@ -586,10 +589,72 @@ export class Interpretador implements VisitanteComumInterface {
         );
     }
 
+    /**
+     * O texto de um valor usado em "junto com".
+     *
+     * Como no compilador original, "junto com" só junta textos: a linguagem não converte números
+     * nem sinalizadores sozinha. Valores que não são textos passam por uma rotina de conversão do
+     * programa, como "Rotina para que se converta um número para uma string:" ou
+     * "Rotina para que se atribua um número para uma string:"; sem ela, é um erro.
+     * @param valor O valor a concatenar.
+     * @param construto A expressão que produziu o valor, para as mensagens de erro.
+     * @returns O texto do valor.
+     */
+    private async textoParaConcatenar(valor: any, construto: Construto): Promise<string> {
+        if (typeof valor === 'string' || valor === undefined || valor === null) return this.exigirTexto(valor, construto);
+
+        const cabecalho = this.rotinaDeConversaoParaTexto(valor);
+        if (!cabecalho) {
+            if (typeof valor === 'object') return this.exigirTexto(valor, construto);
+            const descricao = this.descrever(construto);
+            const tipo = typeof valor === 'number' ? 'número' : 'sinalizador';
+            throw new ErroEmTempoDeExecucao(
+                undefined,
+                `"${descricao}" é ${this.artigoIndefinido(tipo)} ${tipo} e não pode ser concatenado: "junto com" só junta textos. ` +
+                `Converta antes, como em "Converta ${construto instanceof ReferenciaContexto ? 'o ' + descricao : 'o valor'} para uma string denominada texto.", ` +
+                `ou crie a rotina "Rotina para que se converta ${this.artigoIndefinido(tipo)} ${tipo} para uma string:".`,
+                construto.linha
+            );
+        }
+
+        const [origem, destino] = cabecalho.parametros;
+        const saida: Conceito = { nome: destino.nome, valor: '' };
+        await this.executarCorpoDaRotina(cabecalho, {
+            [origem.nome]: { nome: origem.nome, valor: this.clonarValor(valor) },
+            [destino.nome]: saida,
+        }, construto.linha);
+        return this.exigirTexto(saida.valor, construto);
+    }
+
+    /**
+     * Procura, entre as rotinas do programa, uma que converta o valor para texto:
+     * "converta um X para uma string" ou "atribua um X para uma string", em que X aceita o valor.
+     * @param valor O valor a converter.
+     * @returns O cabeçalho da rotina, ou `undefined` se não houver uma.
+     */
+    private rotinaDeConversaoParaTexto(valor: any): Cabecalho | undefined {
+        for (const rotina of this.rotinasDoPrograma) {
+            if (rotina.eFuncao) continue;
+            for (const cabecalho of rotina.cabecalhos) {
+                const [verbo, origem, preposicao, destino] = cabecalho.unidades;
+                if (cabecalho.unidades.length !== 4 || verbo.tipo !== 'palavra' || !['converta', 'atribua'].includes(verbo.lexema.toLowerCase())) continue;
+                if (preposicao.tipo !== 'palavra' || !['para', 'em'].includes(preposicao.lexema.toLowerCase())) continue;
+                if (origem.tipo !== 'parametro' || destino.tipo !== 'parametro') continue;
+
+                const raizDestino = this.tipos.raiz(this.tipos.resolverPorPrefixo(destino.parametro.tipo)?.nome ?? '')?.nome;
+                if (!['string', 'texto'].includes(raizDestino ?? '')) continue;
+                const raizOrigem = this.tipos.raiz(this.tipos.resolverPorPrefixo(origem.parametro.tipo)?.nome ?? '')?.nome;
+                if (raizOrigem === undefined || ['string', 'texto'].includes(raizOrigem)) continue;
+                if (this.compativel(valor, origem.parametro.tipo)) return cabecalho;
+            }
+        }
+        return undefined;
+    }
+
     async visitarExpressaoBinario(expressao: Binario): Promise<any> {
         if (expressao.operador === 'junto com') {
-            const esquerda = this.exigirTexto(await this.avaliar(expressao.esquerda), expressao.esquerda);
-            const direita = this.exigirTexto(await this.avaliar(expressao.direita), expressao.direita);
+            const esquerda = await this.textoParaConcatenar(await this.avaliar(expressao.esquerda), expressao.esquerda);
+            const direita = await this.textoParaConcatenar(await this.avaliar(expressao.direita), expressao.direita);
             return esquerda + direita;
         }
 
@@ -2093,6 +2158,17 @@ export class Interpretador implements VisitanteComumInterface {
             contexto[cabecalho.parametros[i].nome] = await this.vincularArgumento(candidato.argumentos[i], cabecalho.parametros[i].nome, cabecalho.parametros[i].tipo);
         }
 
+        return await this.executarCorpoDaRotina(cabecalho, contexto, linha);
+    }
+
+    /**
+     * Executa o corpo da rotina de um cabeçalho, com os parâmetros já vinculados.
+     * @param cabecalho O cabeçalho da rotina.
+     * @param contexto Os conceitos dos parâmetros, pelos seus nomes.
+     * @param linha A linha da chamada, para os erros.
+     * @returns A decisão, em funções; `null` em rotinas.
+     */
+    private async executarCorpoDaRotina(cabecalho: Cabecalho, contexto: { [nome: string]: Conceito }, linha: number): Promise<any> {
         if (this.chamadasAninhadas >= this.limiteChamadasAninhadas) {
             throw new ErroEmTempoDeExecucao(
                 undefined,
@@ -2451,8 +2527,25 @@ export class Interpretador implements VisitanteComumInterface {
         }
     }
 
+    /**
+     * Como no compilador original, a rotina principal ("Rotina para que se execute o programa:")
+     * é executada automaticamente, depois das declarações de alto nível.
+     * @param declaracoes As declarações de alto nível.
+     * @returns As declarações, seguidas da chamada à rotina principal, se houver uma.
+     */
+    private comChamadaPrincipal(declaracoes: Declaracao[]): Declaracao[] {
+        const principal = declaracoes.find((declaracao): declaracao is DefinicaoRotina =>
+            declaracao instanceof DefinicaoRotina && declaracao.ePrincipal);
+        if (!principal) return declaracoes;
+
+        const cabecalho = principal.cabecalhos.find(cabecalho =>
+            cabecalho.unidades.every(unidade => unidade.tipo === 'palavra')) ?? principal.cabecalhos[0];
+        return [...declaracoes, new Chamada(principal.linha, [{ cabecalho, argumentos: [] }])];
+    }
+
     async interpretar(declaracoes: Declaracao[]): Promise<any> {
         this.erros = [];
+        this.rotinasDoPrograma = declaracoes.filter((declaracao): declaracao is DefinicaoRotina => declaracao instanceof DefinicaoRotina);
         this.repeticoesExecutadas = 0;
         this.chamadasAninhadas = 0;
 
@@ -2482,7 +2575,7 @@ export class Interpretador implements VisitanteComumInterface {
         }
 
         const escopoExecucao: EscopoExecucao = {
-            declaracoes: declaracoes,
+            declaracoes: this.comChamadaPrincipal(declaracoes),
             declaracaoAtual: 0,
             espacoVariaveis: new EspacoVariaveis(),
             contexto: {},
