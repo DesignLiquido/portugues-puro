@@ -131,3 +131,8 @@ dist
 
 # Não usamos o arquivo lock do NPM
 package-lock.json
+
+# Claude
+.claude/
+CLAUDE.md
+planos/
