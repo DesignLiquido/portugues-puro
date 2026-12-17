@@ -74,7 +74,7 @@ const tiposEmbutidos = ['número', 'byte', 'string', 'texto', 'caractere', 'sina
 export class Interpretador implements VisitanteComumInterface {
     erros: ErroInterpretador[];
     pilhaEscoposExecucao: PilhaEscoposExecucao;
-    funcaoDeRetorno: Function = null;
+    funcaoDeRetorno: Function;
     resultadoInterpretador: Array<string> = [];
     tipos: RegistroTipos;
     /**
@@ -95,7 +95,7 @@ export class Interpretador implements VisitanteComumInterface {
      */
     funcoesExternas: Map<string, FuncaoExterna> = funcoesExternasPadrao();
 
-    constructor(funcaoDeRetorno: Function = null) {
+    constructor(funcaoDeRetorno?: Function) {
         this.erros = [];
         this.tipos = new RegistroTipos();
         this.resultadoInterpretador = [];
@@ -1117,7 +1117,8 @@ export class Interpretador implements VisitanteComumInterface {
             );
         }
 
-        const funcao = this.funcoesExternas.get(chaveFuncaoExterna(declaracao.biblioteca, declaracao.funcao));
+        // Sem ponteiro, o construtor de Processe sempre preenche a biblioteca e a função.
+        const funcao = this.funcoesExternas.get(chaveFuncaoExterna(declaracao.biblioteca!, declaracao.funcao!));
         if (!funcao) {
             throw new ErroEmTempoDeExecucao(
                 undefined,
@@ -2259,6 +2260,7 @@ export class Interpretador implements VisitanteComumInterface {
             case 'entre':
                 const valor = comparavel(esquerda);
                 const inicio = comparavel(direita);
+                if (!expressao.direitaFinal) throw new ErroEmTempoDeExecucao(undefined, 'A condição "entre" precisa de dois limites.', expressao.linha);
                 const fim = comparavel(await this.avaliar(expressao.direitaFinal));
                 const [minimo, maximo] = inicio <= fim ? [inicio, fim] : [fim, inicio];
                 resultado = valor >= minimo && valor <= maximo;

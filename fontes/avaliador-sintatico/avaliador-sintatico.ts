@@ -317,6 +317,25 @@ export class AvaliadorSintatico {
         return this.simbolos[this.atual];
     }
 
+    /**
+     * O símbolo atual, quando o código não pode terminar aqui.
+     * @returns O símbolo atual.
+     * @throws Um erro de "fim inesperado" se não houver mais símbolos.
+     */
+    private simboloObrigatorio(): Simbolo {
+        const simbolo = this.simbolos[this.atual];
+        if (!simbolo) throw this.erro(this.simbolos[this.simbolos.length - 1], 'Fim inesperado do código.');
+        return simbolo;
+    }
+
+    /**
+     * A linha do símbolo atual ou, no fim do código, a do último símbolo.
+     * @returns O número da linha, a partir de 1, ou 0 num código vazio.
+     */
+    private linhaAtual(): number {
+        return (this.simbolos[this.atual] ?? this.simbolos[this.simbolos.length - 1])?.linha ?? 0;
+    }
+
     private simboloSeguinte(): Simbolo | undefined {
         return this.simbolos[this.atual + 1];
     }
@@ -435,7 +454,7 @@ export class AvaliadorSintatico {
 
         // "dividido pelo denominador": a contração faz o papel de "por" e do artigo da referência seguinte.
         if (['dividido', 'dividida', 'divididos', 'divididas'].includes(lexema) &&
-            ['pelo', 'pela', 'pelos', 'pelas'].includes(seguinte?.lexema.toLowerCase()) &&
+            ['pelo', 'pela', 'pelos', 'pelas'].includes((seguinte?.lexema ?? '').toLowerCase()) &&
             this.simbolos[this.atual + 2]?.tipo === tiposDeSimbolos.IDENTIFICADOR) {
             return { operador: 'dividido por', simbolos: 1, contraido: true };
         }
@@ -570,7 +589,7 @@ export class AvaliadorSintatico {
         if (this.verificarTipoSimboloAtual(tiposDeSimbolos.QUALIFICADOR)) {
             throw this.erro(
                 this.simboloAtual(),
-                `Nenhuma rotina corresponde a esta frase com o qualificador ${this.simboloAtual().lexema}. ` +
+                `Nenhuma rotina corresponde a esta frase com o qualificador ${this.simboloObrigatorio().lexema}. ` +
                 `Qualificadores só podem aparecer em cabeçalhos de rotinas e nas chamadas a elas.`
             );
         }
@@ -679,7 +698,7 @@ export class AvaliadorSintatico {
     private continuarExpressao(esquerda: Construto, mensagemDeErro: string, pararEmConjuncao: boolean): Construto {
         let operador = this.operadorAritmeticoAtual();
         while (operador) {
-            const simboloOperador = this.simboloAtual();
+            const simboloOperador = this.simboloObrigatorio();
             this.atual += operador.simbolos;
             const mensagem = `Esperado um valor após "${simboloOperador.lexema}".`;
             const direita = operador.contraido
@@ -713,7 +732,7 @@ export class AvaliadorSintatico {
 
         // "a" antes de um artigo é a preposição: "Atribua 2 a uns outros twips.", "Insira a lista a as listas ...".
         if (this.lexemaAtual() === 'a' &&
-            [tiposDeSimbolos.ARTIGOS_INDEFINIDOS, tiposDeSimbolos.ARTIGOS_DEFINIDOS].includes(this.simboloSeguinte()?.tipo)) {
+            [tiposDeSimbolos.ARTIGOS_INDEFINIDOS, tiposDeSimbolos.ARTIGOS_DEFINIDOS].includes(this.simboloSeguinte()?.tipo ?? '')) {
             const preposicao = this.avancarEDevolverAnterior();
             return this.referencia(`Esperado um artigo após "${preposicao.lexema}", como em "a um número".`);
         }
@@ -1148,7 +1167,7 @@ export class AvaliadorSintatico {
 
         const condicao = this.condicaoNativa();
         if (this.verificarTipoSimboloAtual(tiposDeSimbolos.QUALIFICADOR)) {
-            const qualificador = this.simboloAtual();
+            const qualificador = this.simboloObrigatorio();
             if (!qualificadoresSemAcentos.includes(qualificador.literal)) {
                 throw this.erro(
                     qualificador,
@@ -1169,7 +1188,7 @@ export class AvaliadorSintatico {
      * Uma condição com um dos operadores da linguagem: "for", "estiver em branco", "começa com"...
      */
     private condicaoNativa(): Condicao {
-        const linha = this.simboloAtual()?.linha;
+        const linha = this.linhaAtual();
         const esquerda = this.valorCondicao();
 
         let negada = false;
@@ -1664,11 +1683,11 @@ export class AvaliadorSintatico {
         }
 
         const rotina = this.rotinasPorInicio.get(this.atual);
+        if (!rotina) throw this.erro(inicio, `Cabeçalho de rotina não catalogado na primeira passagem.`);
         this.atual = rotina.fimCabecalhos;
         this.rotinaAtual = rotina;
         try {
-            while (this.simboloAtual() !== undefined && this.simboloAtual().coluna > 0 && !this.tamanhoInicioCabecalho(this.atual)) {
-                const simbolo = this.simboloAtual();
+            for (let simbolo = this.simboloAtual(); simbolo !== undefined && simbolo.coluna > 0 && !this.tamanhoInicioCabecalho(this.atual); simbolo = this.simboloAtual()) {
                 if (simbolo.tipo === tiposDeSimbolos.ARTIGOS_INDEFINIDOS) {
                     throw this.erro(simbolo, `Definições de tipos não podem ficar dentro de rotinas.`);
                 }
@@ -1841,7 +1860,7 @@ export class AvaliadorSintatico {
 
     /** Uma chamada de rotina usada como declaração: "Delimite o número para 1 e a contagem." */
     private tentarChamada(): Chamada | undefined {
-        const linha = this.simboloAtual().linha;
+        const linha = this.simboloObrigatorio().linha;
         const encontradas = this.procurarRotinas(false, false, simbolo =>
             simbolo?.tipo === tiposDeSimbolos.PONTO || simbolo?.tipo === tiposDeSimbolos.PONTO_E_VÍRGULA
         );
@@ -1853,7 +1872,7 @@ export class AvaliadorSintatico {
 
     /** Uma função usada como condição: "Se a caixa estiver dentro da segunda caixa,". */
     private tentarDecisor(): ChamadaDecisor | undefined {
-        const linha = this.simboloAtual()?.linha;
+        const linha = this.linhaAtual();
         const encontradas = this.procurarRotinas(true, true, simbolo => simbolo?.tipo === tiposDeSimbolos.VÍRGULA);
         if (!encontradas) return undefined;
 
@@ -1906,13 +1925,13 @@ export class AvaliadorSintatico {
 
         let decrescente = false;
         if (this.verificarTipoSimboloAtual(tiposDeSimbolos.QUALIFICADOR)) {
-            const qualificador = this.simboloAtual().literal;
+            const qualificador = this.simboloObrigatorio().literal;
             if (['decrescentemente', 'regressivamente'].includes(qualificador)) {
                 decrescente = true;
             } else if (!['crescentemente', 'progressivamente'].includes(qualificador)) {
                 throw this.erro(
                     this.simboloAtual(),
-                    `Qualificador desconhecido em "${verbo.lexema}": ${this.simboloAtual().lexema}. ` +
+                    `Qualificador desconhecido em "${verbo.lexema}": ${this.simboloObrigatorio().lexema}. ` +
                     `Use (crescentemente) ou (decrescentemente), ou crie uma rotina com esse qualificador.`
                 );
             }
@@ -1974,7 +1993,7 @@ export class AvaliadorSintatico {
         const origem = this.referencia(`Esperada a lista ou o texto após "desde", como em "desde os vértices".`);
 
         let regressivamente = false;
-        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.QUALIFICADOR) && this.simboloAtual().literal === 'regressivamente') {
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.QUALIFICADOR) && this.simboloObrigatorio().literal === 'regressivamente') {
             this.avancarEDevolverAnterior();
             regressivamente = true;
         }
@@ -2033,7 +2052,7 @@ export class AvaliadorSintatico {
         const trecho = this.expressao(`Esperado o trecho a procurar após "usando". ${exemplo}`);
 
         let regressivamente = false;
-        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.QUALIFICADOR) && this.simboloAtual().literal === 'regressivamente') {
+        if (this.verificarTipoSimboloAtual(tiposDeSimbolos.QUALIFICADOR) && this.simboloObrigatorio().literal === 'regressivamente') {
             this.avancarEDevolverAnterior();
             regressivamente = true;
         }

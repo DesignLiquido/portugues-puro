@@ -57,7 +57,7 @@ function concatenar(arquivos: ArquivoFonte[]): { linhas: string[], origem: (linh
 
 /** Completa a falha com o arquivo, a linha relativa ao arquivo e o texto da linha. */
 function localizar(falha: Falha, origem: (linha: number) => OrigemArquivo | undefined): Falha {
-    const encontrada = origem(falha.linha);
+    const encontrada = falha.linha === undefined ? undefined : origem(falha.linha);
     return encontrada ? { ...falha, arquivo: encontrada.arquivo, linha: encontrada.linha, trecho: encontrada.trecho } : falha;
 }
 
@@ -100,7 +100,7 @@ async function executarPrograma(arquivos: ArquivoFonte[], limiteMs: number): Pro
     const declaracoes = new AvaliadorSintatico().analisarComRecuperacao(simbolos);
 
     const interpretador = new Interpretador(() => {});
-    let temporizador: NodeJS.Timeout;
+    let temporizador: NodeJS.Timeout | undefined;
     const tempoEsgotado = new Promise<'tempo esgotado'>(resolver => {
         temporizador = setTimeout(() => resolver('tempo esgotado'), limiteMs);
     });

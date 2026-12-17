@@ -56,8 +56,9 @@ export class PilhaEscoposExecucao {
     }
 
     removerUltimo(): EscopoExecucao {
-        if (this.eVazio()) throw new Error('Pilha vazia.');
-        return this.pilha.pop();
+        const ultimo = this.pilha.pop();
+        if (!ultimo) throw new Error('Pilha vazia.');
+        return ultimo;
     }
 
     private converterValor(tipo: string, valor: any) {
