@@ -64,7 +64,8 @@ function pluraisDaPalavra(palavra: string): string[] {
     if (palavra.endsWith('el')) return [palavra.slice(0, -2) + 'éis', palavra.slice(0, -1) + 'is', palavra + 's'];
     if (palavra.endsWith('ol')) return [palavra.slice(0, -2) + 'óis', palavra.slice(0, -1) + 'is'];
     if (/[au]l$/.test(palavra)) return [palavra.slice(0, -1) + 'is'];
-    if (palavra.endsWith('ís')) return [palavra.slice(0, -2) + 'ises', palavra];
+    // "país" -> "países": o acento fica.
+    if (palavra.endsWith('ís')) return [palavra + 'es', palavra];
     const tonica = tonicasAntesDoS[palavra.slice(-2, -1)];
     if (palavra.endsWith('s') && tonica) return [palavra.slice(0, -2) + tonica + 'ses'];
     if (palavra.endsWith('s') || palavra.endsWith('x')) return [palavra];
