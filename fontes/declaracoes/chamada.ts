@@ -1,4 +1,5 @@
 import { Construto } from "../construtos/construto";
+import { ChamadaCanonicaInterface } from "../interfaces/chamada-canonica-interface";
 import { VisitanteComumInterface } from "../interfaces/visitante-comum-interface";
 import { Declaracao } from "./declaracao";
 import { Cabecalho } from "./rotina";
@@ -22,6 +23,11 @@ export interface CandidatoChamada {
 export class Chamada extends Declaracao {
     candidatos: CandidatoChamada[];
     /**
+     * Chamada canônica preenchida quando a invocação resolve inequivocamente
+     * para uma única rotina (ou após a resolução semântica de tipos).
+     */
+    chamadaCanonica?: ChamadaCanonicaInterface;
+    /**
      * O comando da linguagem que a mesma frase expressa, se houver. É executado
      * quando nenhuma rotina aceita os tipos dos argumentos.
      */
@@ -30,6 +36,13 @@ export class Chamada extends Declaracao {
     constructor(linha: number, candidatos: CandidatoChamada[]) {
         super(linha);
         this.candidatos = candidatos;
+        if (candidatos.length === 1 && candidatos[0].cabecalho.rotina.id) {
+            this.chamadaCanonica = {
+                rotinaId: candidatos[0].cabecalho.rotina.id,
+                cabecalho: candidatos[0].cabecalho,
+                argumentos: candidatos[0].argumentos
+            };
+        }
     }
 
     async aceitar(visitante: VisitanteComumInterface): Promise<any> {
