@@ -22,6 +22,7 @@ import { OperacaoAritmetica } from "../declaracoes/operacao-aritmetica";
 import { Cabecalho, DefinicaoRotina, ParametroRotina, UnidadeCabecalho } from "../declaracoes/rotina";
 import { Se } from "../declaracoes/se";
 import { Simbolo } from "../simbolo";
+import { CatalogoRotinas } from "./catalogo-rotinas";
 import { ErroAvaliadorSintatico } from "./erro-avaliador-sintatico";
 
 import tiposDeSimbolos from "../tipos-de-simbolos";
@@ -268,6 +269,8 @@ export class AvaliadorSintatico {
     private globaisDeclaradas = new Map<string, number>();
     /** Cabeçalhos de todas as rotinas do programa, coletados antes da análise. */
     private cabecalhos: Cabecalho[] = [];
+    /** Catálogo indexado de rotinas e assinaturas coletadas na primeira passagem. */
+    private catalogoRotinas = new CatalogoRotinas(normalizarPalavra);
     /** Rotinas pelo índice do símbolo em que começam. */
     private rotinasPorInicio: Map<number, DefinicaoRotina> = new Map();
     /** A rotina cujo corpo está sendo analisado, se houver. */
@@ -1603,6 +1606,7 @@ export class AvaliadorSintatico {
      */
     private coletarRotinas(): void {
         this.cabecalhos = [];
+        this.catalogoRotinas.limpar();
         this.rotinasPorInicio = new Map();
 
         let indice = 0;
@@ -1637,6 +1641,7 @@ export class AvaliadorSintatico {
             }
 
             rotina.fimCabecalhos = this.atual;
+            this.catalogoRotinas.registrarRotina(rotina);
             this.cabecalhos.push(...rotina.cabecalhos);
             this.rotinasPorInicio.set(indice, rotina);
             indice = this.atual;
@@ -1811,7 +1816,9 @@ export class AvaliadorSintatico {
         let fim = -1;
         let negada = false;
 
-        for (const cabecalho of this.cabecalhos) {
+        const cabecalhosCandidatos = this.catalogoRotinas.obterCabecalhosCandidatos(funcoes, this.lexemaEm(inicio));
+
+        for (const cabecalho of cabecalhosCandidatos) {
             if (cabecalho.rotina.eFuncao !== funcoes) continue;
             const primeira = cabecalho.unidades[0];
             if (!funcoes && (primeira.tipo !== 'palavra' || normalizarPalavra(primeira.lexema) !== normalizarPalavra(this.lexemaEm(inicio)))) continue;
@@ -2662,5 +2669,12 @@ export class AvaliadorSintatico {
         }
 
         return declaracoes;
+    }
+
+    /**
+     * Retorna o catálogo de rotinas indexado durante a última análise sintática.
+     */
+    obterCatalogoRotinas(): CatalogoRotinas {
+        return this.catalogoRotinas;
     }
 }

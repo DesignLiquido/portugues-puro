@@ -45,20 +45,34 @@ export interface Cabecalho {
  *
  * O corpo é formado pelas linhas indentadas logo abaixo do cabeçalho.
  */
+export type TipoRotina = 'procedimento' | 'decisora' | 'funcao';
+
 export class DefinicaoRotina extends Declaracao {
+    /** Identificador único da rotina atribuído pelo catálogo de rotinas. */
+    id: string;
     cabecalhos: Cabecalho[];
     corpo: Declaracao[];
     /** Funções ("determine se") decidem sim ou não, e são usadas em condições. */
     eFuncao: boolean;
+    /** Classificação explícita da rotina para o interpretador e futuro backend LLVM. */
+    tipoRotina: TipoRotina;
+    /** Indica se a rotina pode ser usada como callback (convenção de chamada externa). */
+    ehCallback: boolean;
     /** Índice do símbolo logo após o último cabeçalho. Usado pelo avaliador sintático. */
     fimCabecalhos: number;
+    /** Identificadores de rotinas referenciadas via "Empregue". */
+    empregos: string[];
 
     constructor(linha: number, eFuncao: boolean) {
         super(linha);
+        this.id = "";
         this.cabecalhos = [];
         this.corpo = [];
         this.eFuncao = eFuncao;
+        this.tipoRotina = eFuncao ? 'decisora' : 'procedimento';
+        this.ehCallback = false;
         this.fimCabecalhos = -1;
+        this.empregos = [];
     }
 
     async aceitar(visitante: VisitanteComumInterface): Promise<any> {
