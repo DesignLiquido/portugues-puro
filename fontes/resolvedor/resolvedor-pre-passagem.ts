@@ -6,17 +6,13 @@ import { QuantidadeComUnidade } from "../construtos/quantidade-com-unidade";
 import { Unario } from "../construtos/unario";
 import { Axioma } from "../declaracoes/axioma";
 import { Declaracao } from "../declaracoes/declaracao";
-import { CampoEstrutura, Estrutura } from "../declaracoes/estrutura";
+import { Estrutura } from "../declaracoes/estrutura";
+import { CampoEstrutura } from "../interfaces/campo-estrutura";
 import { Global } from "../declaracoes/global";
 import { InformacaoTipoInterface } from "../interfaces/informacao-tipo-interface";
 import { VariavelGlobalResolvidaInterface } from "../interfaces/variavel-global-resolvida-interface";
 import { pluraisDoTipo } from "../interpretador/registro-tipos";
-
-export interface ResultadoPrePassagem {
-    tipos: Map<string, InformacaoTipoInterface>;
-    globais: Map<string, VariavelGlobalResolvidaInterface>;
-    erros: string[];
-}
+import { ResultadoPrePassagem } from "../interfaces/resultado-pre-passagem";
 
 /**
  * Executa a pré-passagem estática de resolução de tipos, escalas,

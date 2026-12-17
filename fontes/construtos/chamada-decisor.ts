@@ -1,4 +1,4 @@
-import { CandidatoChamada } from "../declaracoes/chamada";
+import { CandidatoChamada } from "../interfaces/candidato-chamada";
 import { ChamadaCanonicaInterface } from "../interfaces/chamada-canonica-interface";
 import { VisitanteComumInterface } from "../interfaces/visitante-comum-interface";
 import { Construto } from "./construto";

@@ -1,4 +1,4 @@
-import { CampoEstrutura } from "../declaracoes/estrutura";
+import { CampoEstrutura } from "./campo-estrutura";
 
 /**
  * Representa a razão de escala de um tipo numérico com unidade de medida.

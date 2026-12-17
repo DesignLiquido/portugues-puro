@@ -90,3 +90,24 @@ yarn executar-exemplos "exemplos/<pasta do exemplo>"
 ```
 
 Cada pasta com código-fonte é lida como um programa, como faz o compilador original. O relatório mostra, por programa, quantas declarações foram lidas, quantas falharam e a primeira falha, e ao final agrupa as falhas mais frequentes. Com `--executar`, os programas sem falhas de leitura também são executados por alguns segundos, a partir da rotina "execute o programa".
+
+## Uso como biblioteca
+
+O pacote `@designliquido/portugues-puro` é o núcleo de análise e execução, usado também pelo compilador [`@designliquido/portugues-puro-llvm`](https://github.com/DesignLiquido/portugues-puro-llvm). `PipelineResolucao` faz a análise léxica, a sintática e as pré-passagens de tipos, globais e fluxo, e devolve um `ProgramaResolvidoInterface`, com todas as falhas de leitura em `erros`:
+
+```ts
+import { Interpretador, PipelineResolucao } from '@designliquido/portugues-puro';
+import { ProgramaResolvidoInterface } from '@designliquido/portugues-puro/interfaces';
+
+const programa: ProgramaResolvidoInterface = new PipelineResolucao().executar(['Escreva "olá".']);
+if (programa.erros.length === 0) {
+    await new Interpretador(console.log).interpretar(programa.declaracoes);
+}
+```
+
+Os livros da linguagem (a biblioteca padrão e o código-fonte do compilador original) acompanham o pacote, na pasta `livros`.
+
+## Empacotamento e lançamento
+
+- `yarn empacotar` gera o pacote em `dist`, com `package.json`, `README.md`, `LICENSE` e `livros`.
+- `yarn release-it` lança uma nova versão: empacota, atualiza a versão, cria a etiqueta e o lançamento no GitHub e publica `dist` no NPM.

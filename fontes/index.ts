@@ -1,0 +1,11 @@
+export * from './avaliador-sintatico';
+export * from './construtos';
+export * from './declaracoes';
+export * from './ferramentas';
+export * from './interfaces';
+export * from './interpretador';
+export * from './lexador';
+export * from './resolvedor';
+export * from './simbolo';
+export { palavrasReservadas } from './palavras-reservadas';
+export { default as tiposDeSimbolos } from './tipos-de-simbolos';

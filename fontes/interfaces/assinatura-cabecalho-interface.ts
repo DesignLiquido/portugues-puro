@@ -1,4 +1,5 @@
-import { ParametroRotina, UnidadeCabecalho } from "../declaracoes/rotina";
+import { UnidadeCabecalho } from "../declaracoes/rotina";
+import { ParametroRotina } from "./parametro-rotina";
 
 /**
  * Representa a assinatura normalizada de um cabeçalho de rotina no catálogo.

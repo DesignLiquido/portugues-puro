@@ -4,10 +4,7 @@ import { TemporizadorFaseInterface } from "../interfaces/temporizador-fase-inter
 import { Lexador } from "../lexador/lexador";
 import { ResolvedorPrePassagem } from "./resolvedor-pre-passagem";
 import { ValidadorControleFluxo } from "./validador-controle-fluxo";
-
-export interface OpcoesPipelineResolucao {
-    modoEstrito?: boolean;
-}
+import { OpcoesPipelineResolucao } from "../interfaces/opcoes-pipeline-resolucao";
 
 /**
  * Orquestra o pipeline completo do frontend até `ProgramaResolvidoInterface`,
@@ -30,7 +27,8 @@ export class PipelineResolucao {
 
         const t1 = performance.now();
         const avaliador = new AvaliadorSintatico();
-        const declaracoes = avaliador.analisar(simbolos);
+        // Com recuperação, todas as falhas de leitura chegam a `erros`, cada uma descartando só a sua declaração.
+        const declaracoes = avaliador.analisarComRecuperacao(simbolos);
         temporizadores.push({ fase: 'Análise sintática e catalogação', duracaoMs: performance.now() - t1 });
 
         const t2 = performance.now();

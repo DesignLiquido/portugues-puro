@@ -3,13 +3,16 @@
         "outDir": "dist",
         "module": "CommonJS",
         "target": "es2019",
-        "rootDir": ".",
+        "rootDir": "fontes",
         "allowJs": true,
         "sourceMap": true,
         "declaration": true,
         "esModuleInterop": true,
         "experimentalDecorators": true
     },
+    "include": [
+        "fontes"
+    ],
     "exclude": [
         "babel.config.js", 
         "coverage",

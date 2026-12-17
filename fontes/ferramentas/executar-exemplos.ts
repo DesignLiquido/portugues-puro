@@ -26,41 +26,16 @@ import * as caminho from 'path';
 import { Lexador } from '../lexador/lexador';
 import { AvaliadorSintatico } from '../avaliador-sintatico/avaliador-sintatico';
 import { Interpretador } from '../interpretador/interpretador';
-
-/** Um arquivo de código-fonte já decodificado. */
-export interface ArquivoFonte {
-    nome: string;
-    texto: string;
-}
-
-/** Uma falha de leitura ou de execução, localizada no seu arquivo. */
-export interface Falha {
-    etapa: 'lexador' | 'avaliador' | 'execução';
-    arquivo?: string;
-    linha?: number;
-    mensagem: string;
-    trecho?: string;
-}
-
-/** O resultado da análise de um programa. */
-export interface RelatorioPrograma {
-    declaracoes: number;
-    falhas: Falha[];
-    execucao?: Falha | 'ok' | 'tempo esgotado';
-}
-
-/** Uma posição no texto concatenado, convertida para o arquivo de origem. */
-interface Origem {
-    arquivo: string;
-    linha: number;
-    trecho: string;
-}
+import { ArquivoFonte } from "../interfaces/arquivo-fonte";
+import { Falha } from "../interfaces/falha";
+import { RelatorioPrograma } from "../interfaces/relatorio-programa";
+import { OrigemArquivo } from "../interfaces/origem-arquivo";
 
 /**
  * Junta os arquivos em um só código, guardando onde cada arquivo começa
  * para que as linhas das falhas possam ser atribuídas ao arquivo certo.
  */
-function concatenar(arquivos: ArquivoFonte[]): { linhas: string[], origem: (linha: number) => Origem | undefined } {
+function concatenar(arquivos: ArquivoFonte[]): { linhas: string[], origem: (linha: number) => OrigemArquivo | undefined } {
     const linhas: string[] = [];
     const inicios: { arquivo: string, inicio: number }[] = [];
     for (const arquivo of arquivos) {
@@ -68,7 +43,7 @@ function concatenar(arquivos: ArquivoFonte[]): { linhas: string[], origem: (linh
         linhas.push(...arquivo.texto.split(/\r?\n/));
     }
 
-    const origem = (linha: number): Origem | undefined => {
+    const origem = (linha: number): OrigemArquivo | undefined => {
         if (!linha || linha < 1 || linha > linhas.length) return undefined;
         let atual = inicios[0];
         for (const inicio of inicios) {
@@ -81,7 +56,7 @@ function concatenar(arquivos: ArquivoFonte[]): { linhas: string[], origem: (linh
 }
 
 /** Completa a falha com o arquivo, a linha relativa ao arquivo e o texto da linha. */
-function localizar(falha: Falha, origem: (linha: number) => Origem | undefined): Falha {
+function localizar(falha: Falha, origem: (linha: number) => OrigemArquivo | undefined): Falha {
     const encontrada = origem(falha.linha);
     return encontrada ? { ...falha, arquivo: encontrada.arquivo, linha: encontrada.linha, trecho: encontrada.trecho } : falha;
 }

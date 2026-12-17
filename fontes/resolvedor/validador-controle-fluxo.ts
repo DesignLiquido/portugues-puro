@@ -5,11 +5,7 @@ import { Processe } from "../declaracoes/processe";
 import { DefinicaoRotina } from "../declaracoes/rotina";
 import { Se } from "../declaracoes/se";
 import { EntradaExternaInterface } from "../interfaces/entrada-externa-interface";
-
-export interface ResultadoValidacaoFluxo {
-    erros: string[];
-    externas: EntradaExternaInterface[];
-}
+import { ResultadoValidacaoFluxo } from "../interfaces/resultado-validacao-fluxo";
 
 /**
  * Valida regras de rotinas decisoras (`para que se determine se`), coleta

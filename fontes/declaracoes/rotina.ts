@@ -1,12 +1,7 @@
 import { VisitanteComumInterface } from "../interfaces/visitante-comum-interface";
 import { Declaracao } from "./declaracao";
-
-export interface ParametroRotina {
-    /** Nome do parâmetro, em minúsculas, usado no corpo: "segundo número". */
-    nome: string;
-    /** Tipo deduzido do nome, sem ordinais: "segundo número" -> "número" (resolvido pelo registro de tipos). */
-    tipo: string;
-}
+import { ParametroRotina } from "../interfaces/parametro-rotina";
+import { Cabecalho } from "../interfaces/cabecalho";
 
 /**
  * Uma parte de um cabeçalho: uma palavra fixa ("delimite", "para", "e"),
@@ -17,20 +12,6 @@ export type UnidadeCabecalho =
     | { tipo: 'palavra', lexema: string }
     | { tipo: 'parametro', parametro: ParametroRotina }
     | { tipo: 'qualificador', texto: string };
-
-/**
- * Um cabeçalho de rotina, como
- * "Rotina para que se delimite um número para um segundo número e um terceiro número:".
- * Uma rotina pode ter vários cabeçalhos alternativos, separados por ";".
- */
-export interface Cabecalho {
-    rotina: DefinicaoRotina;
-    /** As unidades depois de "para que se" (ou de "para que se determine se", em funções). */
-    unidades: UnidadeCabecalho[];
-    parametros: ParametroRotina[];
-    /** O cabeçalho como escrito, para mensagens de erro. */
-    texto: string;
-}
 
 /**
  * Uma rotina ou função definida pelo programa.

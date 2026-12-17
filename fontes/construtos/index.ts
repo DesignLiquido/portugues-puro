@@ -2,6 +2,7 @@ export * from './acesso-possessivo';
 export * from './binario';
 export * from './chamada-decisor';
 export * from './condicao';
+export * from './construto';
 export * from './fracao-literal';
 export * from './literal';
 export * from './quantidade-com-unidade';

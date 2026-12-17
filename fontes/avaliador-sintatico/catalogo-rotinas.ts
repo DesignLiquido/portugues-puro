@@ -1,4 +1,5 @@
-import { Cabecalho, DefinicaoRotina } from "../declaracoes/rotina";
+import { DefinicaoRotina } from "../declaracoes/rotina";
+import { Cabecalho } from "../interfaces/cabecalho";
 import { AssinaturaCabecalhoInterface } from "../interfaces/assinatura-cabecalho-interface";
 import { EntradaCatalogoRotinasInterface } from "../interfaces/entrada-catalogo-rotinas-interface";
 

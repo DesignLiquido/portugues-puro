@@ -33,4 +33,18 @@ describe('PipelineResolucao e GeradorLst', () => {
         expect(lst).toContain('TEMPORIZADORES:');
         expect(lst).toContain('Tempo total:');
     });
+    it('Junta todas as falhas de leitura em erros, sem lançar exceção', () => {
+        const programa = new PipelineResolucao().executar([
+            'Xyz abc.',
+            'Rotina para que se mostre um número:',
+            '  Escreva o número.',
+            'Qwe rty.',
+            'Mostre 1.',
+        ]);
+
+        expect(programa.erros).toHaveLength(2);
+        expect(programa.erros[0]).toMatch(/Xyz/);
+        expect(programa.erros[1]).toMatch(/Qwe/);
+        expect(programa.catalogoRotinas.obterCabecalhosCandidatos(false, 'mostre')).toHaveLength(1);
+    });
 });

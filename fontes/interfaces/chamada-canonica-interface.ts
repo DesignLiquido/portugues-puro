@@ -1,5 +1,5 @@
 import { Construto } from "../construtos/construto";
-import { Cabecalho } from "../declaracoes/rotina";
+import { Cabecalho } from "./cabecalho";
 
 /**
  * Representação canônica de uma chamada já resolvida para uma rotina específica,

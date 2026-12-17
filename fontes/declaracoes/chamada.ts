@@ -2,16 +2,8 @@ import { Construto } from "../construtos/construto";
 import { ChamadaCanonicaInterface } from "../interfaces/chamada-canonica-interface";
 import { VisitanteComumInterface } from "../interfaces/visitante-comum-interface";
 import { Declaracao } from "./declaracao";
-import { Cabecalho } from "./rotina";
-
-/**
- * Uma rotina que corresponde à frase da chamada, com os argumentos
- * na mesma ordem dos parâmetros do cabeçalho.
- */
-export interface CandidatoChamada {
-    cabecalho: Cabecalho;
-    argumentos: Construto[];
-}
+import { Cabecalho } from "../interfaces/cabecalho";
+import { CandidatoChamada } from "../interfaces/candidato-chamada";
 
 /**
  * Uma chamada de rotina: "Delimite o número para 1 e a contagem."

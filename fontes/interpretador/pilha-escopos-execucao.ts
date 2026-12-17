@@ -1,7 +1,7 @@
 import { Simbolo } from "../simbolo";
 import { Conceito } from "./conceito";
 import { ErroEmTempoDeExecucao } from "./erros/erro-em-tempo-de-execucao";
-import { EscopoExecucao } from "./escopo-execucao";
+import { EscopoExecucao } from "../interfaces/escopo-execucao";
 import { VariavelInterface } from "../interfaces/variavel-interface";
 
 /**

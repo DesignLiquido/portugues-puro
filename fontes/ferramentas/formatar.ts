@@ -37,33 +37,10 @@ import { Processe } from '../declaracoes/processe';
 import { DefinicaoRotina } from '../declaracoes/rotina';
 import { Binario } from '../construtos/binario';
 import { Declaracao } from '../declaracoes/declaracao';
-
-/** Um comentário de linha ("\ ...") e a posição do texto da sentença em que ele apareceu. */
-interface Comentario {
-    texto: string;
-    posicao: number;
-}
-
-/** Uma sentença do código: uma declaração, um cabeçalho, uma instrução ou um comentário sozinho. */
-interface Sentenca {
-    /** O texto numa linha só, sem o terminador e sem os comentários de linha. */
-    texto: string;
-    /** O sinal que encerra a sentença, ou '' no fim do arquivo e em comentários sozinhos. */
-    terminador: '.' | ';' | ':' | ',' | '';
-    comentarios: Comentario[];
-    /** Coluna da primeira palavra, depois de trocar tabulações por 2 espaços. */
-    coluna: number;
-    linhasEmBrancoAntes: number;
-    /** Se a sentença é só um comentário numa linha própria. */
-    soComentario: boolean;
-}
-
-/** Uma palavra fora de textos, observações e qualificadores, com a posição no texto. */
-interface Palavra {
-    texto: string;
-    inicio: number;
-    fim: number;
-}
+import { ComentarioFormatador } from "../interfaces/comentario-formatador";
+import { SentencaFormatador } from "../interfaces/sentenca-formatador";
+import { PalavraFormatador } from "../interfaces/palavra-formatador";
+import { ParteFormatador } from "../interfaces/parte-formatador";
 
 const RECUO = '  ';
 const LARGURA_MAXIMA = 80;
@@ -92,15 +69,15 @@ export function formatar(codigo: string): string {
  * @param codigo O código, com quebras de linha "\n".
  * @returns As sentenças, na ordem do código.
  */
-function separarSentencas(codigo: string): Sentenca[] {
-    const sentencas: Sentenca[] = [];
+function separarSentencas(codigo: string): SentencaFormatador[] {
+    const sentencas: SentencaFormatador[] = [];
     let atual = novaSentenca();
     let ultimaEncerradaNaLinha = -1;
     let linha = 0;
     let linhasEmBranco = 0;
     let inicioDaLinha = true;
 
-    const encerrar = (terminador: Sentenca['terminador']) => {
+    const encerrar = (terminador: SentencaFormatador['terminador']) => {
         atual.texto = atual.texto.trimEnd();
         atual.terminador = terminador;
         sentencas.push(atual);
@@ -218,7 +195,7 @@ function separarSentencas(codigo: string): Sentenca[] {
 }
 
 /** Uma sentença vazia, ainda sem texto. */
-function novaSentenca(): Sentenca {
+function novaSentenca(): SentencaFormatador {
     return { texto: '', terminador: '', comentarios: [], coluna: 0, linhasEmBrancoAntes: 0, soComentario: false };
 }
 
@@ -281,8 +258,8 @@ function fimProtegido(codigo: string, inicio: number): number {
  * @param texto O texto de uma sentença.
  * @returns As palavras, com as posições.
  */
-function palavrasDe(texto: string): Palavra[] {
-    const palavras: Palavra[] = [];
+function palavrasDe(texto: string): PalavraFormatador[] {
+    const palavras: PalavraFormatador[] = [];
     let i = 0;
     while (i < texto.length) {
         const c = texto[i];
@@ -306,7 +283,7 @@ function palavrasDe(texto: string): Palavra[] {
  * @param sentencas As sentenças do código.
  * @returns As linhas formatadas.
  */
-function disporSentencas(sentencas: Sentenca[]): string[] {
+function disporSentencas(sentencas: SentencaFormatador[]): string[] {
     const linhas: string[] = [];
     let emRotina = false;
     let niveisDeLaco = 0;
@@ -376,7 +353,7 @@ function disporSentencas(sentencas: Sentenca[]): string[] {
  * @param comentarios Os comentários.
  * @returns A linha com os comentários, separados por espaço.
  */
-function comComentarios(linha: string, comentarios: Comentario[]): string {
+function comComentarios(linha: string, comentarios: ComentarioFormatador[]): string {
     return [linha, ...comentarios.map(c => c.texto)].join(' ');
 }
 
@@ -401,7 +378,7 @@ function analisarSozinha(texto: string): Declaracao | undefined {
  * @param sentenca A sentença.
  * @returns Verdadeiro para estruturas, axiomas e variáveis globais.
  */
-function eDeclaracaoDeAltoNivel(sentenca: Sentenca): boolean {
+function eDeclaracaoDeAltoNivel(sentenca: SentencaFormatador): boolean {
     const declaracao = analisarSozinha(sentenca.texto + sentenca.terminador);
     return declaracao instanceof Estrutura || declaracao instanceof Global || declaracao instanceof Axioma;
 }
@@ -411,7 +388,7 @@ function eDeclaracaoDeAltoNivel(sentenca: Sentenca): boolean {
  * @param sentenca A sentença de alto nível.
  * @returns As linhas, ou undefined se a sentença não tiver campos ou a quebra não for confirmada.
  */
-function linhasDeCampos(sentenca: Sentenca): string[] | undefined {
+function linhasDeCampos(sentenca: SentencaFormatador): string[] | undefined {
     if (sentenca.terminador !== '.') return undefined;
     const declaracao = analisarSozinha(sentenca.texto + '.');
     let quantidade: number | undefined;
@@ -430,7 +407,7 @@ function linhasDeCampos(sentenca: Sentenca): string[] | undefined {
 
     const comentarios = [...sentenca.comentarios];
     const tirarComentarios = (ate: number) => {
-        const tirados: Comentario[] = [];
+        const tirados: ComentarioFormatador[] = [];
         while (comentarios.length > 0 && comentarios[0].posicao <= ate) tirados.push(comentarios.shift()!);
         return tirados;
     };
@@ -444,13 +421,6 @@ function linhasDeCampos(sentenca: Sentenca): string[] | undefined {
     return linhas;
 }
 
-/** Uma parte de uma lista (campo ou argumento), com o separador que a segue. */
-interface Parte {
-    texto: string;
-    separador: string;
-    fimComSeparador: number;
-}
-
 /**
  * Separa uma lista de campos ou argumentos em "," e nas conjunções "e" e "ou" seguidas
  * do início de outra parte: um artigo, um número, um texto.
@@ -461,8 +431,8 @@ interface Parte {
  * @param soComArtigo Se as conjunções só separam quando seguidas de "um", "uma", "uns" ou "umas".
  * @returns As partes.
  */
-function separarPartes(texto: string, palavras: Palavra[], inicio: number, fim: number, soComArtigo = true): Parte[] {
-    const partes: Parte[] = [];
+function separarPartes(texto: string, palavras: PalavraFormatador[], inicio: number, fim: number, soComArtigo = true): ParteFormatador[] {
+    const partes: ParteFormatador[] = [];
     let inicioDaParte = inicio;
     const fechar = (fimDaParte: number, separador: string, fimComSeparador: number) => {
         partes.push({ texto: texto.slice(inicioDaParte, fimDaParte).trim(), separador, fimComSeparador });
@@ -498,9 +468,9 @@ function separarPartes(texto: string, palavras: Palavra[], inicio: number, fim: 
  * @param soComArtigo Se só artigos indefinidos começam outra parte.
  * @returns As partes resultantes. A última mantém o separador da original.
  */
-function separarConjuncoes(parte: Parte, soComArtigo: boolean): Parte[] {
+function separarConjuncoes(parte: ParteFormatador, soComArtigo: boolean): ParteFormatador[] {
     const palavras = palavrasDe(parte.texto);
-    const resultado: Parte[] = [];
+    const resultado: ParteFormatador[] = [];
     let inicio = 0;
     for (let i = 1; i < palavras.length - 1; i++) {
         if (palavras[i].texto !== 'e' && palavras[i].texto !== 'ou') continue;
@@ -525,7 +495,7 @@ function separarConjuncoes(parte: Parte, soComArtigo: boolean): Parte[] {
  * @param recuo O recuo da instrução.
  * @returns As linhas.
  */
-function linhasDeInstrucao(sentenca: Sentenca, recuo: string): string[] {
+function linhasDeInstrucao(sentenca: SentencaFormatador, recuo: string): string[] {
     const texto = maiuscula(sentenca.texto);
     const umaLinha = recuo + texto + sentenca.terminador;
     const quebradas = texto.includes('\n') ? undefined :
