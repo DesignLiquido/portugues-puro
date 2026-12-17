@@ -20,7 +20,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-const destino = path.join(__dirname, '..', 'fontes', 'interpretador', 'caracteres-nomeados.ts');
+const destino = path.join(__dirname, '..', 'interpretador', 'caracteres-nomeados.ts');
 
 const declaracao = /^(O|A|Os|As)\s+(.+?)\s*(\[[^\]]*\])?\s+(é|são)\s+um byte igual a\s+(\d+)\s*\./i;
 /** Palavras como o lexador as lê: letras, dígitos e os símbolos "'", "#", "&", "@", "%", "~", "£" e "_". */
@@ -75,7 +75,7 @@ export function gerarCodigo(tabela: Map<string, string>): string {
     return `/**
  * Os caracteres que têm nome na biblioteca original, como "a quebra de linha" e "a barra invertida".
  *
- * Gerado por ferramentas/gerar-caracteres-nomeados.ts a partir das declarações
+ * Gerado por fontes/ferramentas/gerar-caracteres-nomeados.ts a partir das declarações
  * "<nome> é um byte igual a <código>." da biblioteca padrão do Português Puro original.
  * Não altere à mão: rode o gerador de novo. Os códigos de 128 a 255 seguem a página de código
  * Windows-1252, que é a codificação da biblioteca original. Ficaram de fora os poucos nomes

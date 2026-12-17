@@ -52,8 +52,9 @@ const possessivos = ['desta', 'deste', 'destas', 'destes', 'dessa', 'desse', 'de
 /**
  * O ponteiro nulo do original, que vale um valor inexistente: "usando nil", "usando nulo",
  * "Atribua inexistente ao tipo atual". Em condições, "for inexistente" continua sendo um teste.
+ * As formas são as do compilador original ("algum ponteiro literal").
  */
-const literaisNulos = ['nil', 'nulo', 'inexistente'];
+const literaisNulos = ['nil', 'nulo', 'nula', 'nulos', 'nulas', 'inexistente', 'inexistentes', 'zerado'];
 
 /**
  * Possessivos com artigo indefinido: "o número Y DUM par de números" é o número Y de um par de números
@@ -171,6 +172,9 @@ const verbosComPara = ['altere', 'mude', 'modifique'];
 /** Tipos primitivos, conhecidos antes de qualquer definição. */
 const tiposPrimitivos = ['número', 'byte', 'string', 'texto', 'caractere', 'sinalizador', 'estrutura'];
 
+/** Palavras de ordem, que fazem parte do nome de um campo: "um próximo nó", "um último vértice". */
+const palavrasDeOrdem = ['próximo', 'próxima', 'primeiro', 'primeira', 'último', 'última', 'anterior', 'precedente', 'seguinte'];
+
 /** Palavras que iniciam um cabeçalho de rotina, antes de "para que se". */
 const iniciosDeCabecalho = ['rotina', 'função', 'procedimento'];
 
@@ -216,12 +220,17 @@ const formasVerbais: { [forma: string]: string } = Object.fromEntries(Object.ent
  * Palavras que valem outras ao casar chamadas com cabeçalhos. Os artigos definidos se equivalem,
  * porque a biblioteca original às vezes erra o gênero: "Atualize o tela" chama "atualize a tela".
  * "Desaloque" é sinônimo de "destrua", como "aloque" é de "crie".
+ *
+ * As preposições seguem a tabela do compilador original ("adicione uma unidade semântica ... usando
+ * uma string"): "desde", "dado", "com" e "contendo" valem "usando"; "em" vale "para"; "sob" vale "sobre".
  */
 const palavrasEquivalentes: { [palavra: string]: string } = {
     a: 'o', os: 'o', as: 'o',
     desaloque: 'destrua', deallocate: 'destrua',
-    // "Decifre o trecho com o texto" chama "decifre um trecho usando uma palavra-passe".
-    com: 'usando', utilizando: 'usando',
+    desde: 'usando', dada: 'usando', dado: 'usando', dadas: 'usando', dados: 'usando',
+    com: 'usando', contendo: 'usando', utilizando: 'usando',
+    em: 'para',
+    sob: 'sobre',
 };
 
 /**
@@ -236,15 +245,16 @@ function normalizarPalavra(lexema: string): string {
 /** Palavras de cabeçalho que "nada" nega: "algo" e, na biblioteca original, "something". */
 const palavrasDeAlgo = ['algo', 'something'];
 
-/** A palavra e as formas verbais equivalentes a ela: "é" -> "é", "for", "estiver"... */
+/** A palavra e as palavras equivalentes a ela: "é" -> "é", "for", "estiver"...; "usando" -> "com", "desde"... */
 function formasEquivalentes(lexema: string): string[] {
     const canonica = normalizarPalavra(lexema);
-    return [lexema, ...Object.keys(formasVerbais).filter(forma => formasVerbais[forma] === canonica)];
+    return [lexema, canonica, ...[...Object.keys(formasVerbais), ...Object.keys(palavrasEquivalentes)]
+        .filter(forma => normalizarPalavra(forma) === canonica)];
 }
 
 /** "para o" pode ser escrito "ao", então "para" no cabeçalho aceita a preposição "a" das contrações. */
 function preposicoesEquivalentes(doCabecalho: string, daContracao: string): boolean {
-    return doCabecalho === daContracao || (doCabecalho === 'para' && daContracao === 'a');
+    return normalizarPalavra(doCabecalho) === normalizarPalavra(daContracao) || (doCabecalho === 'para' && daContracao === 'a');
 }
 
 export class AvaliadorSintatico {
@@ -355,7 +365,7 @@ export class AvaliadorSintatico {
 
     private simboloAtualEDenominado(): boolean {
         return this.verificarTipoSimboloAtual(tiposDeSimbolos.INFORMAÇÕES_COMPLEMENTARES) &&
-            this.lexemaAtual().startsWith('denominad');
+            /^(denominad|chamad)[oa]s?$/.test(this.lexemaAtual());
     }
 
     private simboloAtualECom(): boolean {
@@ -835,6 +845,8 @@ export class AvaliadorSintatico {
 
         if (this.simboloAtualECom()) {
             this.avancarEDevolverAnterior();
+            // Bibliotecas antigas escrevem "conjunto" por "estrutura": "Uma caixa é um conjunto com ...".
+            if (nomeBase === 'conjunto') nomeBase = 'estrutura';
             const campos = this.camposEstrutura();
             this.consumir(tiposDeSimbolos.PONTO, `Esperado ponto final após os campos de "${this.juntarNome(nome)}".`);
             return new Estrutura(simboloInicial.linha, this.juntarNome(nome), nomeBase, campos, simboloInicial.lexema.toLowerCase().startsWith('uma'));
@@ -916,6 +928,7 @@ export class AvaliadorSintatico {
             if (this.simboloAtualECom() || this.lexemaAtual() === 'contendo') {
                 // "O mouse é uma estrutura com uma tecla denominada botão esquerdo.": um tipo só desta variável.
                 this.avancarEDevolverAnterior();
+                if (tipo === 'conjunto') tipo = 'estrutura';
                 const campos = this.camposEstrutura();
                 this.consumir(tiposDeSimbolos.PONTO, `Esperado ponto final após os campos da variável global "${nome}".`);
                 const tipoProprio = new Estrutura(artigo.linha, `${nome} (tipo próprio)`, tipo, campos);
@@ -1007,7 +1020,7 @@ export class AvaliadorSintatico {
         try {
             const palavras = this.nomeCompostoObrigatorio(`Esperado o nome do campo de estrutura.`, true);
 
-            campo = { nome: this.juntarNome(palavras), quantidade };
+            campo = { ...this.nomeETipoDoCampo(palavras), quantidade };
             if (this.simboloAtualEDenominado()) {
                 const simboloDenominado = this.avancarEDevolverAnterior();
                 const nome = this.nomeCompostoObrigatorio(`Esperado um nome após "${simboloDenominado.lexema}".`, true);
@@ -1033,6 +1046,23 @@ export class AvaliadorSintatico {
         }
 
         return campo;
+    }
+
+    /**
+     * O nome e o tipo de um campo sem "denominado". Normalmente o nome é o tipo: "uma largura".
+     * A biblioteca original também escreve o nome antes de um tipo primitivo: em "um numerador número",
+     * o campo "numerador" é um número. Isso só vale para um nome de uma palavra, que não seja um tipo nem
+     * uma palavra de ordem: "um próximo nó" e "um segundo número" continuam sendo nomes inteiros.
+     * @param palavras As palavras do campo.
+     * @returns O nome e, se for diferente do nome, o tipo.
+     */
+    private nomeETipoDoCampo(palavras: Simbolo[]): { nome: string, tipo?: string } {
+        const [nome, tipo] = palavras.map(p => p.lexema.toLowerCase());
+        if (palavras.length === 2 && tiposPrimitivos.includes(tipo) && !this.tiposConhecidos.has(nome) &&
+            !distintivos.has(nome) && !palavrasDeOrdem.includes(nome)) {
+            return { nome: palavras[0].lexema, tipo: palavras[1].lexema };
+        }
+        return { nome: this.juntarNome(palavras) };
     }
 
     /** Converta <expressão> para|ao|à|aos|às <alvo>. */

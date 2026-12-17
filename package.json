@@ -5,8 +5,9 @@
     "main": "index.js",
     "scripts": {
         "testes-unitarios": "jest --coverage",
-        "gerar-caracteres-nomeados": "ts-node ferramentas/gerar-caracteres-nomeados.ts",
-        "executar-exemplos": "ts-node --transpile-only ferramentas/executar-exemplos.ts"
+        "gerar-caracteres-nomeados": "ts-node fontes/ferramentas/gerar-caracteres-nomeados.ts",
+        "executar-exemplos": "ts-node --transpile-only fontes/ferramentas/executar-exemplos.ts",
+        "formatar": "ts-node --transpile-only fontes/ferramentas/formatar.ts"
     },
     "repository": {
         "type": "git",

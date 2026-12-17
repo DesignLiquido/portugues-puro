@@ -14,18 +14,18 @@
  * quantas falharam e a primeira falha, com o arquivo e a linha. Ao final, as mensagens de
  * erro são agrupadas e ordenadas pela quantidade de ocorrências em todos os programas.
  *
- * Com `--executar`, os programas sem falhas de leitura são executados a partir da rotina
- * "execute o programa", por no máximo alguns segundos, e o primeiro erro de execução é mostrado.
- * A saída dos programas é descartada.
+ * Com `--executar`, os programas são executados a partir da rotina "execute o programa", por no
+ * máximo alguns segundos, e o primeiro erro de execução é mostrado. Declarações com falhas de leitura
+ * ficam de fora, como no modo de recuperação do avaliador. A saída dos programas é descartada.
  *
  * Com `--filtro <texto>`, lista também todas as falhas cuja mensagem contém o texto.
  */
-import * as fs from 'fs';
-import * as path from 'path';
+import * as sistemaArquivos from 'fs';
+import * as caminho from 'path';
 
-import { Lexador } from '../fontes/lexador/lexador';
-import { AvaliadorSintatico } from '../fontes/avaliador-sintatico/avaliador-sintatico';
-import { Interpretador } from '../fontes/interpretador/interpretador';
+import { Lexador } from '../lexador/lexador';
+import { AvaliadorSintatico } from '../avaliador-sintatico/avaliador-sintatico';
+import { Interpretador } from '../interpretador/interpretador';
 
 /** Um arquivo de código-fonte já decodificado. */
 export interface ArquivoFonte {
@@ -89,7 +89,7 @@ function localizar(falha: Falha, origem: (linha: number) => Origem | undefined):
 /**
  * Lê (e, se pedido, executa) um programa formado pelos arquivos dados.
  * @param arquivos Os arquivos do programa, na ordem em que devem ser lidos.
- * @param executar Se verdadeiro e não houver falhas de leitura, executa "execute o programa".
+ * @param executar Se verdadeiro, executa "execute o programa", sem as declarações com falhas de leitura.
  * @param limiteMs Tempo máximo de execução, em milissegundos.
  */
 export async function analisarPrograma(arquivos: ArquivoFonte[], executar = false, limiteMs = 3000): Promise<RelatorioPrograma> {
@@ -108,7 +108,7 @@ export async function analisarPrograma(arquivos: ArquivoFonte[], executar = fals
     falhas.sort((a, b) => (a.arquivo ?? '').localeCompare(b.arquivo ?? '') || (a.linha ?? 0) - (b.linha ?? 0));
 
     const relatorio: RelatorioPrograma = { declaracoes: declaracoes.length, falhas };
-    if (!executar || falhas.length > 0) return relatorio;
+    if (!executar) return relatorio;
 
     relatorio.execucao = await executarPrograma(arquivos, limiteMs);
     return relatorio;
@@ -121,12 +121,8 @@ export async function analisarPrograma(arquivos: ArquivoFonte[], executar = fals
 async function executarPrograma(arquivos: ArquivoFonte[], limiteMs: number): Promise<Falha | 'ok' | 'tempo esgotado'> {
     const { linhas, origem } = concatenar([...arquivos, { nome: '(início)', texto: 'Execute o programa.' }]);
     const simbolos = new Lexador().mapear(linhas).simbolos;
-    let declaracoes;
-    try {
-        declaracoes = new AvaliadorSintatico().analisar(simbolos);
-    } catch (erro: any) {
-        return localizar({ etapa: 'avaliador', linha: erro.simbolo?.linha, mensagem: erro.message }, origem);
-    }
+    // Com recuperação: as declarações que não puderam ser lidas ficam de fora, e as demais são executadas.
+    const declaracoes = new AvaliadorSintatico().analisarComRecuperacao(simbolos);
 
     const interpretador = new Interpretador(() => {});
     let temporizador: NodeJS.Timeout;
@@ -139,7 +135,7 @@ async function executarPrograma(arquivos: ArquivoFonte[], limiteMs: number): Pro
         const resultado = await Promise.race([execucao, tempoEsgotado]);
         if (resultado === 'tempo esgotado') return resultado;
     } catch (erro: any) {
-        return { etapa: 'execução', mensagem: erro?.message ?? String(erro) };
+        return localizar({ etapa: 'execução', linha: erro?.linha ?? erro?.simbolo?.linha, mensagem: erro?.message ?? String(erro) }, origem);
     } finally {
         clearTimeout(temporizador);
     }
@@ -163,10 +159,10 @@ export function agruparMensagem(mensagem: string): string {
 }
 
 /** Indica se o arquivo parece ser código-fonte do Português Puro. */
-function ehCodigoFonte(caminho: string): boolean {
-    const extensao = path.extname(caminho).toLowerCase();
+function ehCodigoFonte(arquivo: string): boolean {
+    const extensao = caminho.extname(arquivo).toLowerCase();
     if (extensao !== '' && extensao !== '.pop') return false;
-    const conteudo = fs.readFileSync(caminho);
+    const conteudo = sistemaArquivos.readFileSync(arquivo);
     // Documentos do editor original ("ream ...") ficam na mesma pasta, mas não são código.
     return conteudo.length > 0 && !conteudo.includes(0) && !conteudo.subarray(0, 5).equals(Buffer.from('ream '));
 }
@@ -175,13 +171,13 @@ function ehCodigoFonte(caminho: string): boolean {
 function encontrarProgramas(raiz: string): { pasta: string, arquivos: string[] }[] {
     const programas: { pasta: string, arquivos: string[] }[] = [];
     const visitar = (pasta: string) => {
-        const entradas = fs.readdirSync(pasta, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+        const entradas = sistemaArquivos.readdirSync(pasta, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
         const arquivos = entradas
             .filter(entrada => entrada.isFile())
-            .map(entrada => path.join(pasta, entrada.name))
+            .map(entrada => caminho.join(pasta, entrada.name))
             .filter(ehCodigoFonte);
         if (arquivos.length > 0) programas.push({ pasta, arquivos });
-        entradas.filter(entrada => entrada.isDirectory()).forEach(entrada => visitar(path.join(pasta, entrada.name)));
+        entradas.filter(entrada => entrada.isDirectory()).forEach(entrada => visitar(caminho.join(pasta, entrada.name)));
     };
     visitar(raiz);
     return programas;
@@ -207,22 +203,24 @@ async function principal(argumentos: string[]) {
     const grupos = new Map<string, { quantidade: number, exemplo: Falha, pasta: string }>();
     let totalDeclaracoes = 0;
     let totalFalhas = 0;
+    const execucoes = new Map<string, number>();
 
     for (const raiz of raizes) {
         for (const { pasta, arquivos } of encontrarProgramas(raiz)) {
             const fontes = arquivos.map(arquivo => ({
-                nome: path.basename(arquivo),
-                texto: decodificador.decode(fs.readFileSync(arquivo)),
+                nome: caminho.basename(arquivo),
+                texto: decodificador.decode(sistemaArquivos.readFileSync(arquivo)),
             }));
             const relatorio = await analisarPrograma(fontes, executar);
             totalDeclaracoes += relatorio.declaracoes;
             totalFalhas += relatorio.falhas.length;
 
-            const nomePasta = path.relative(path.dirname(raiz), pasta) || pasta;
+            const nomePasta = caminho.relative(caminho.dirname(raiz), pasta) || pasta;
             console.log(`\n${nomePasta}: ${relatorio.declaracoes} declarações lidas, ${relatorio.falhas.length} falhas`);
             if (relatorio.falhas.length > 0) console.log(`  primeira: ${descreverFalha(relatorio.falhas[0])}`);
             if (relatorio.execucao) {
                 console.log(`  execução: ${typeof relatorio.execucao === 'string' ? relatorio.execucao : descreverFalha(relatorio.execucao)}`);
+                execucoes.set(typeof relatorio.execucao === 'string' ? relatorio.execucao : 'erro', (execucoes.get(typeof relatorio.execucao === 'string' ? relatorio.execucao : 'erro') ?? 0) + 1);
             }
 
             for (const falha of relatorio.falhas) {
@@ -236,6 +234,9 @@ async function principal(argumentos: string[]) {
     }
 
     console.log(`\nTotal: ${totalDeclaracoes} declarações lidas, ${totalFalhas} falhas.`);
+    if (executar) {
+        console.log(`Execuções: ${[...execucoes.entries()].map(([resultado, quantidade]) => `${quantidade} ${resultado}`).join(', ')}.`);
+    }
     console.log('\nFalhas mais frequentes:');
     [...grupos.entries()]
         .sort((a, b) => b[1].quantidade - a[1].quantidade)

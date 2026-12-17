@@ -1,4 +1,4 @@
-import { extrairCaracteresNomeados, gerarCodigo } from "../ferramentas/gerar-caracteres-nomeados";
+import { extrairCaracteresNomeados, gerarCodigo } from "../fontes/ferramentas/gerar-caracteres-nomeados";
 
 describe('Gerador dos caracteres com nome', () => {
     const biblioteca = [

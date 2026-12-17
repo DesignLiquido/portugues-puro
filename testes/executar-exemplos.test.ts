@@ -1,4 +1,4 @@
-import { agruparMensagem, analisarPrograma } from "../ferramentas/executar-exemplos";
+import { agruparMensagem, analisarPrograma } from "../fontes/ferramentas/executar-exemplos";
 import { Lexador } from "../fontes/lexador/lexador";
 import { AvaliadorSintatico } from "../fontes/avaliador-sintatico/avaliador-sintatico";
 
@@ -52,12 +52,18 @@ describe('Executor dos exemplos', () => {
         ]);
     });
 
-    it('Executa a rotina "execute o programa" quando não há falhas de leitura', async () => {
+    it('Executa a rotina "execute o programa"', async () => {
         const certo = await analisarPrograma([{ nome: 'p', texto: 'Rotina para que se execute o programa:\n  Escreva "oi".' }], true);
         expect(certo.execucao).toBe('ok');
 
         const comErro = await analisarPrograma([{ nome: 'p', texto: 'Rotina para que se execute o programa:\n  Atribua 1 para um número.\n  Divida o número por 0.' }], true);
         expect(comErro.execucao).toEqual(expect.objectContaining({ etapa: 'execução', mensagem: 'Divisão por zero.' }));
+    });
+
+    it('Executa também os programas com falhas de leitura, sem as declarações que falharam', async () => {
+        const relatorio = await analisarPrograma([{ nome: 'p', texto: 'Xyz abc.\nRotina para que se execute o programa:\n  Escreva "oi".' }], true);
+        expect(relatorio.falhas).toHaveLength(1);
+        expect(relatorio.execucao).toBe('ok');
     });
 
     it('Agrupa mensagens que diferem só por citações longas e números', () => {

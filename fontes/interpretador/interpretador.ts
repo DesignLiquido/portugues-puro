@@ -66,6 +66,9 @@ export function textoComparavel(texto: string, semAcentos: boolean): string {
     return resultado;
 }
 
+/** Tipos com valores próprios do interpretador, que o programa não redefine. */
+const tiposEmbutidos = ['número', 'byte', 'string', 'texto', 'caractere', 'sinalizador', 'estrutura', 'lista', 'listas'];
+
 export class Interpretador implements VisitanteComumInterface {
     erros: ErroInterpretador[];
     pilhaEscoposExecucao: PilhaEscoposExecucao;
@@ -136,6 +139,10 @@ export class Interpretador implements VisitanteComumInterface {
      * Registra no interpretador o tipo definido por um axioma ou por uma estrutura.
      */
     private registrarTipo(declaracao: Axioma | Estrutura): void {
+        // A biblioteca original descreve o leiaute em memória dos tipos embutidos ("Um número é uma
+        // estrutura com 4 bytes", "Uma lista é um ponteiro"). Aqui eles têm valores próprios, que não mudam.
+        if (tiposEmbutidos.includes(declaracao.nome.toLowerCase())) return;
+
         if (declaracao.nomeBase === 'lista') {
             this.tipos.definirItemDeLista(declaracao.nome, declaracao instanceof Estrutura ? declaracao.campos : [], declaracao.feminino);
             return;
@@ -148,6 +155,7 @@ export class Interpretador implements VisitanteComumInterface {
                 campos: this.camposComHeranca(declaracao.nomeBase, declaracao.campos),
                 feminino: declaracao.feminino,
             });
+            this.definirListasSeForItem(declaracao.nome);
             return;
         }
 
@@ -158,6 +166,18 @@ export class Interpretador implements VisitanteComumInterface {
             escala: declaracao.escala,
             apontaPara: declaracao.apontaPara,
         });
+        this.definirListasSeForItem(declaracao.nome);
+    }
+
+    /**
+     * Um tipo derivado de um item de lista também tem as suas listas encadeadas:
+     * "Um valor literal é uma variável." define "uns valores literais".
+     * @param nome O nome do tipo recém-definido.
+     */
+    private definirListasSeForItem(nome: string): void {
+        if (this.tipos.derivaDe(nome, 'lista') && !this.tipos.derivaDe(nome, 'listas')) {
+            this.tipos.definirListasDoItem(nome);
+        }
     }
 
     /**
@@ -342,12 +362,16 @@ export class Interpretador implements VisitanteComumInterface {
         const sobreposto = dono ? this.tipos.campo(dono[TIPO_ESTRUTURA], campo) : undefined;
         if (sobreposto?.sob) {
             const deBaixo = this.tipos.campo(dono[TIPO_ESTRUTURA], sobreposto.sob);
-            const tipoDoCampo = (c: CampoEstrutura) => this.tipos.resolverPorPrefixo(c.tipo ?? c.nome)?.nome;
-            if (deBaixo && tipoDoCampo(deBaixo) !== tipoDoCampo(sobreposto)) {
+            // Basta a mesma raiz: a tonalidade e a matiz de uma cor são tipos diferentes, ambos números.
+            const raizDoCampo = (c: CampoEstrutura) => {
+                const tipo = this.tipos.resolverPorPrefixo(c.tipo ?? c.nome);
+                return tipo ? (this.tipos.raiz(tipo.nome)?.nome ?? tipo.nome) : undefined;
+            };
+            if (deBaixo && raizDoCampo(deBaixo) !== raizDoCampo(sobreposto)) {
                 throw new ErroEmTempoDeExecucao(
                     undefined,
                     `O campo "${campo}" fica sob "${sobreposto.sob}", que é de outro tipo. ` +
-                    `Campos sobrepostos só podem ser usados aqui quando têm o mesmo tipo do campo de baixo.`
+                    `Campos sobrepostos só podem ser usados aqui quando têm a mesma raiz do campo de baixo, como dois números.`
                 );
             }
             // Só um nível: um campo sobreposto a outro sobreposto não é seguido, o que evita ciclos.
@@ -980,11 +1004,41 @@ export class Interpretador implements VisitanteComumInterface {
             }
         }
 
+        // "A raiz de dois é uma fração igual a 1414213562/1000000000.": a estrutura com o numerador e o denominador.
+        const fracao = declaracao.valor ? await this.fracaoDeGlobal(declaracao.valor, tipo) : undefined;
+
         this.pilhaEscoposExecucao.pilha[0].contexto[declaracao.nome] = {
             nome: declaracao.nome,
             tipo,
-            valor: declaracao.valor ? this.valorDeGlobal(declaracao, tipo, valor, erro) : this.tipos.valorPadrao(tipo),
+            valor: fracao ?? (declaracao.valor ? this.valorDeGlobal(declaracao, tipo, valor, erro) : this.tipos.valorPadrao(tipo)),
         };
+    }
+
+    /**
+     * O valor de uma variável global de um tipo com numerador e denominador, quando o valor dado é
+     * uma fração: "1414213562/1000000000", "-1/4" ou "o número / 2".
+     * @param valor O valor da declaração.
+     * @param tipo O tipo da variável global.
+     * @returns A estrutura com o numerador e o denominador, ou `undefined` se o tipo não for uma fração
+     * ou o valor não for uma fração de números inteiros.
+     */
+    private async fracaoDeGlobal(valor: Construto, tipo: string): Promise<any> {
+        let numerador: any;
+        let denominador: any;
+        if (valor instanceof FracaoLiteral) {
+            numerador = valor.numerador;
+            denominador = valor.denominador;
+        } else if (valor instanceof Unario && valor.operando instanceof FracaoLiteral) {
+            numerador = -valor.operando.numerador;
+            denominador = valor.operando.denominador;
+        } else if (valor instanceof Binario && valor.operador === 'dividido por') {
+            numerador = await this.avaliar(valor.esquerda);
+            denominador = await this.avaliar(valor.direita);
+        } else {
+            return undefined;
+        }
+        if (!Number.isInteger(numerador) || !Number.isInteger(denominador)) return undefined;
+        return this.fracaoComoEstrutura(new FracaoLiteral(valor.linha, numerador, denominador), tipo);
     }
 
     /** Confere o valor inicial de uma variável global com o seu tipo, como "um sinalizador igual a 1". */
@@ -999,6 +1053,10 @@ export class Interpretador implements VisitanteComumInterface {
             case 'string':
             case 'texto':
                 if (typeof valor === 'string') return valor;
+                // Um hexadecimal num texto são os bytes que ele forma: "$00" é o caractere de código 0.
+                if (declaracao.valor instanceof Literal && declaracao.valor.digitosHexadecimais !== undefined) {
+                    return this.bytesDoHexadecimal(declaracao.valor.digitosHexadecimais);
+                }
                 throw erro(`${this.descreverValorDeGlobal(valor)} não pode ser o valor ${descricao}. Use um texto entre aspas.`);
             case 'caractere':
                 // Como na biblioteca original, um código também serve: "A próxima letra é uma letra igual a 65."
@@ -1013,8 +1071,33 @@ export class Interpretador implements VisitanteComumInterface {
                 if (valor === 0 || valor === 1) return valor === 1;
                 throw erro(`${this.descreverValorDeGlobal(valor)} não pode ser o valor ${descricao}. Use "sim", "não", 1 ou 0.`);
             default:
+                // "Um detector é uma estrutura com 4 bytes.": só bytes, sem campos com nome, guarda um número.
+                if (typeof valor === 'number' && this.eEstruturaSoDeBytes(tipo)) return valor;
                 throw erro(`Só variáveis globais de tipos simples (números, textos, caracteres e sinalizadores) podem ter um valor inicial, e "${tipo}" não é um deles.`);
         }
+    }
+
+    /**
+     * Verifica se um tipo é uma estrutura feita só de bytes, sem campos com nome, como em
+     * "Um detector é uma estrutura com 4 bytes.". A biblioteca original dá a esses tipos
+     * valores iniciais numéricos: "O detector de ignição é um detector igual a 1.".
+     * @param tipo O nome do tipo.
+     * @returns Verdadeiro se todos os campos forem blocos de bytes.
+     */
+    private eEstruturaSoDeBytes(tipo: string): boolean {
+        const campos = this.tipos.raiz(tipo)?.campos;
+        return !!campos && campos.length > 0 &&
+            campos.every(campo => campo.tipo === undefined && ['byte', 'bytes'].includes(campo.nome));
+    }
+
+    /**
+     * O texto formado pelos bytes de um hexadecimal, dois dígitos por byte, em Windows-1252.
+     * @param digitos Os dígitos, sem o "$". Um número ímpar de dígitos ganha um 0 à esquerda.
+     * @returns O texto com um caractere por byte.
+     */
+    private bytesDoHexadecimal(digitos: string): string {
+        const pares = (digitos.length % 2 ? '0' + digitos : digitos).match(/../g) ?? [];
+        return new TextDecoder('windows-1252').decode(Uint8Array.from(pares.map(par => parseInt(par, 16))));
     }
 
     private descreverValorDeGlobal(valor: any): string {
@@ -1797,12 +1880,25 @@ export class Interpretador implements VisitanteComumInterface {
     }
 
     async visitarDeclaracaoChamada(declaracao: Chamada): Promise<any> {
-        if (declaracao.alternativa && !(await this.algumCandidatoAceita(declaracao.candidatos))) {
-            return await this.avaliar(declaracao.alternativa);
+        let candidatos = declaracao.candidatos;
+        if (declaracao.alternativa) {
+            // A biblioteca original escreve em código de máquina operações que aqui são comandos:
+            // "atribua um número para uma word" é só "Decodifique". O comando nativo tem a vez.
+            candidatos = candidatos.filter(candidato => !this.eRotinaDeMaquina(candidato.cabecalho.rotina));
+            if (!(await this.algumCandidatoAceita(candidatos))) return await this.avaliar(declaracao.alternativa);
         }
 
-        await this.executarRotina(declaracao.candidatos, declaracao.linha);
+        await this.executarRotina(candidatos, declaracao.linha);
         return null;
+    }
+
+    /**
+     * Se a rotina só tem código de máquina, como as primitivas da biblioteca original.
+     * @param rotina A rotina.
+     * @returns Verdadeiro se todas as declarações do corpo forem "Decodifique".
+     */
+    private eRotinaDeMaquina(rotina: DefinicaoRotina): boolean {
+        return rotina.corpo.length > 0 && rotina.corpo.every(declaracao => declaracao instanceof Decodifique);
     }
 
     async visitarExpressaoChamadaDecisor(expressao: ChamadaDecisor): Promise<boolean> {
@@ -2375,6 +2471,12 @@ export class Interpretador implements VisitanteComumInterface {
             if (derivadas.every((declaracao, i) => this.tipos.obter(declaracao.nome)?.campos?.length === antes[i])) break;
         }
 
+        // Com todos os tipos definidos, os derivados de itens ganham as suas listas,
+        // mesmo quando o tipo base vem depois: "Um valor literal é uma variável." antes de "Uma variável é uma lista com".
+        for (const declaracao of declaracoes) {
+            if (declaracao instanceof Axioma || declaracao instanceof Estrutura) this.definirListasSeForItem(declaracao.nome);
+        }
+
         const escopoExecucao: EscopoExecucao = {
             declaracoes: declaracoes,
             declaracaoAtual: 0,
@@ -2407,9 +2509,10 @@ export class Interpretador implements VisitanteComumInterface {
         } catch (erro: any) {
             // Erros nas declarações já foram registrados, com a linha, por "executarUltimoEscopo".
             if (!this.erros.some(registrado => registrado.erroInterno === erro)) {
+                // Erros nas variáveis globais e nos tipos trazem a linha da declaração.
                 this.erros.push({
                     erroInterno: erro,
-                    linha: -1,
+                    linha: erro?.linha ?? -1,
                     hashArquivo: -1,
                 });
             }

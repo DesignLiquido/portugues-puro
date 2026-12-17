@@ -36,17 +36,43 @@ export const DESTRUIDO = Symbol('destruído');
 /** Preposições que encerram a parte de um nome que vai para o plural: "caixas de texto". */
 const preposicoesDoNome = new Set(['de', 'do', 'da', 'dos', 'das', 'em', 'no', 'na', 'nos', 'nas', 'com', 'para', 'sem', 'sob', 'sobre']);
 
+/** Plurais irregulares, das regras da extensão Elender: "caráter" -> "caracteres", "raiz" -> "raízes". */
+const pluraisIrregulares: { [palavra: string]: string } = {
+    'caráter': 'caracteres', 'júnior': 'juniores', 'sênior': 'seniores', mal: 'males', 'cônsul': 'cônsules',
+    juiz: 'juízes', raiz: 'raízes', 'espécimen': 'espécimes', 'hífen': 'hífenes', 'abdômen': 'abdômenes',
+    'alemão': 'alemães', 'capitão': 'capitães', 'pão': 'pães',
+};
+
+/** Vogais tônicas antes de um "s" final e as formas sem acento: "mês" -> "meses", "país" -> "países". */
+const tonicasAntesDoS: { [vogal: string]: string } = { 'á': 'a', 'â': 'a', 'é': 'e', 'ê': 'e', 'ó': 'o', 'ô': 'o', 'ú': 'u' };
+
+/**
+ * Formas plurais prováveis de uma palavra, a mais provável primeiro. Várias formas servem para
+ * reconhecer o plural que o programa escrever: "ões", "ães" e "ãos" para "ão".
+ * @param palavra A palavra, em minúsculas.
+ * @returns As formas plurais.
+ */
 function pluraisDaPalavra(palavra: string): string[] {
+    const irregular = pluraisIrregulares[palavra];
+    if (irregular) return [irregular];
     if (palavra.endsWith('ão')) return [palavra.slice(0, -2) + 'ões', palavra.slice(0, -2) + 'ães', palavra + 's'];
     if (palavra.endsWith('m')) return [palavra.slice(0, -1) + 'ns'];
+    if (palavra.endsWith('n')) return [palavra + 's', palavra + 'es'];
     if (/[rz]$/.test(palavra)) return [palavra + 'es'];
     if (palavra.endsWith('il')) return [palavra.slice(0, -2) + 'is', palavra.slice(0, -1) + 'eis'];
-    if (palavra.endsWith('el')) return [palavra.slice(0, -2) + 'éis', palavra.slice(0, -1) + 'is'];
-    if (palavra.endsWith('ol')) return [palavra.slice(0, -2) + 'óis'];
+    // "pixel" segue o inglês, como na biblioteca original.
+    if (palavra.endsWith('el')) return [palavra.slice(0, -2) + 'éis', palavra.slice(0, -1) + 'is', palavra + 's'];
+    if (palavra.endsWith('ol')) return [palavra.slice(0, -2) + 'óis', palavra.slice(0, -1) + 'is'];
     if (/[au]l$/.test(palavra)) return [palavra.slice(0, -1) + 'is'];
+    if (palavra.endsWith('ís')) return [palavra.slice(0, -2) + 'ises', palavra];
+    const tonica = tonicasAntesDoS[palavra.slice(-2, -1)];
+    if (palavra.endsWith('s') && tonica) return [palavra.slice(0, -2) + tonica + 'ses'];
     if (palavra.endsWith('s') || palavra.endsWith('x')) return [palavra];
     return [palavra + 's'];
 }
+
+/** Preposições que mudam com o plural do que vem depois: "elemento da stack" -> "elementos das stacks". */
+const preposicoesNoPlural: { [preposicao: string]: string } = { do: 'dos', da: 'das', no: 'nos', na: 'nas' };
 
 /**
  * Formas plurais prováveis de um nome de tipo. Em nomes compostos, vão para o plural
@@ -66,6 +92,17 @@ export function pluraisDoTipo(nome: string): string[] {
 
         const nucleo = palavras.slice(1, fimDoNucleo).map(p => pluraisDaPalavra(p)[0]);
         resultado.add([primeira, ...nucleo, ...palavras.slice(fimDoNucleo)].join(' '));
+
+        // Tudo no plural, como na biblioteca original: "elementos das stacks".
+        if (fimDoNucleo < palavras.length) {
+            const resto = palavras.slice(fimDoNucleo).map(p => preposicoesNoPlural[p] ?? (preposicoesDoNome.has(p) ? p : pluraisDaPalavra(p)[0]));
+            resultado.add([primeira, ...nucleo, ...resto].join(' '));
+        }
+
+        // O compilador original põe todas as palavras no plural, até "de": "campos des textos".
+        if (fimDoNucleo < palavras.length) {
+            resultado.add([primeira, ...palavras.slice(1).map(p => pluraisDaPalavra(p)[0])].join(' '));
+        }
     }
 
     return [...resultado];
@@ -85,7 +122,7 @@ export function alternativasDoCampo(campo: string): string[] {
 }
 
 /** Limite de aninhamento de estruturas, para detectar estruturas que contêm a si mesmas. */
-const PROFUNDIDADE_MAXIMA = 32;
+const PROFUNDIDADE_MAXIMA = 64;
 
 /**
  * Propriedade que guarda o nome do tipo de um valor de estrutura.
@@ -108,6 +145,9 @@ export const distintivos = new Set(
  * definidos pelo programa por meio de axiomas e estruturas.
  */
 export class RegistroTipos {
+    /** Formas de nomes de tipos base já resolvidas por {@link obterBase}. */
+    private basesPorForma = new Map<string, DefinicaoTipo | undefined>();
+
     private tipos: Map<string, DefinicaoTipo>;
 
     constructor() {
@@ -120,6 +160,9 @@ export class RegistroTipos {
         this.definir({ nome: 'caractere', valorPadrao: () => '' });
         this.definir({ nome: 'sinalizador', valorPadrao: () => false });
         this.definir({ nome: 'estrutura', valorPadrao: () => ({}) });
+        // Bibliotecas que não definem "ponteiro" ainda o usam: "Um recipiente é um ponteiro para ...".
+        // Um ponteiro começa inexistente. Uma definição do programa substitui esta.
+        this.definir({ nome: 'ponteiro', valorPadrao: () => undefined });
         // Bases das listas duplamente encadeadas: "Um vértice é uma lista com ..."
         // define os itens; "uns vértices" é a lista que os encadeia.
         this.definir({ nome: 'lista', campos: [] });
@@ -147,6 +190,16 @@ export class RegistroTipos {
             ],
         });
 
+        this.definirListasDoItem(nome);
+    }
+
+    /**
+     * Define as listas encadeadas de um tipo de item, nas formas plurais do nome: "vértice" -> "vértices".
+     * Serve também a tipos derivados de itens: com "Um valor literal é uma variável.", "uns valores literais".
+     * Formas que já são tipos não são redefinidas.
+     * @param nome O nome do tipo dos itens.
+     */
+    definirListasDoItem(nome: string): void {
         for (const plural of pluraisDoTipo(nome)) {
             if (plural === nome || this.obter(plural)) continue;
             this.definir({
@@ -167,7 +220,7 @@ export class RegistroTipos {
         let definicao = this.obter(nomeTipo);
         for (let i = 0; definicao && i < PROFUNDIDADE_MAXIMA; i++) {
             if (definicao.itemDe) return definicao.itemDe;
-            definicao = definicao.base ? this.obter(definicao.base) : undefined;
+            definicao = definicao.base ? this.obterBase(definicao.base) : undefined;
         }
 
         return undefined;
@@ -199,7 +252,7 @@ export class RegistroTipos {
         let definicao = nomeTipo ? this.obter(nomeTipo) : undefined;
         for (let i = 0; definicao && i < PROFUNDIDADE_MAXIMA; i++) {
             if (definicao.base === 'lista' && definicao.nome !== 'lista') return definicao.nome;
-            definicao = definicao.base ? this.obter(definicao.base) : undefined;
+            definicao = definicao.base ? this.obterBase(definicao.base) : undefined;
         }
         return undefined;
     }
@@ -212,10 +265,25 @@ export class RegistroTipos {
 
     definir(definicao: DefinicaoTipo): void {
         this.tipos.set(definicao.nome.toLowerCase(), definicao);
+        this.basesPorForma.clear();
     }
 
     obter(nome: string): DefinicaoTipo | undefined {
         return this.tipos.get(nome.toLowerCase());
+    }
+
+    /**
+     * O tipo nomeado como base de outro, aceitando formas plurais, como em "Uma coordenada é uns twips.".
+     * As formas resolvidas ficam guardadas até o próximo tipo ser definido.
+     * @param nome O nome do tipo base, como escrito na definição.
+     * @returns O tipo, ou `undefined` se nenhum tiver esse nome ou essa forma.
+     */
+    obterBase(nome: string): DefinicaoTipo | undefined {
+        const direto = this.obter(nome);
+        if (direto) return direto;
+        const minusculo = nome.toLowerCase();
+        if (!this.basesPorForma.has(minusculo)) this.basesPorForma.set(minusculo, this.resolverForma(minusculo));
+        return this.basesPorForma.get(minusculo);
     }
 
     /**
@@ -277,13 +345,16 @@ export class RegistroTipos {
      * Valor inicial de um tipo: 0 para números, "" para textos,
      * e um objeto com os valores iniciais de cada campo para estruturas.
      * Tipos desconhecidos têm valor inicial indefinido.
+     * @param nomeTipo O tipo.
+     * @param profundidade Quantos tipos e campos já foram percorridos, para detectar estruturas recursivas.
+     * @param caminho Os tipos em construção acima deste, para cortar ciclos entre itens de lista.
      */
-    valorPadrao(nomeTipo: string, profundidade: number = 0): any {
+    valorPadrao(nomeTipo: string, profundidade: number = 0, caminho: string[] = []): any {
         if (profundidade > PROFUNDIDADE_MAXIMA) {
             throw new Error(`A estrutura "${nomeTipo}" contém a si mesma. Estruturas não podem ser recursivas.`);
         }
 
-        const definicao = this.obter(nomeTipo);
+        const definicao = this.obterBase(nomeTipo);
         if (!definicao) return undefined;
 
         if (definicao.campos) {
@@ -291,7 +362,7 @@ export class RegistroTipos {
             for (const campo of definicao.campos) {
                 // Campos sobrepostos não têm valor próprio: são outro nome para o campo de baixo.
                 if (campo.sob) continue;
-                valor[campo.nome] = this.valorPadraoCampo(campo, profundidade + 1);
+                valor[campo.nome] = this.valorPadraoCampo(campo, profundidade + 1, [...caminho, definicao.nome]);
             }
 
             valor[TIPO_ESTRUTURA] = definicao.nome;
@@ -300,7 +371,7 @@ export class RegistroTipos {
 
         if (definicao.valorPadrao) return definicao.valorPadrao();
         if (definicao.base) {
-            const valor = this.valorPadrao(definicao.base, profundidade + 1);
+            const valor = this.valorPadrao(definicao.base, profundidade + 1, [...caminho, definicao.nome]);
             // "Uma caixa grande é uma caixa.": o valor é uma caixa grande, não só uma caixa.
             if (valor !== null && typeof valor === 'object' && valor[TIPO_ESTRUTURA]) {
                 valor[TIPO_ESTRUTURA] = definicao.nome;
@@ -319,7 +390,7 @@ export class RegistroTipos {
         let definicao = this.obter(nomeTipo);
         for (let i = 0; definicao && i < PROFUNDIDADE_MAXIMA; i++) {
             if (definicao.campos || definicao.valorPadrao || !definicao.base) return definicao;
-            definicao = this.obter(definicao.base);
+            definicao = this.obterBase(definicao.base);
         }
 
         return undefined;
@@ -334,7 +405,7 @@ export class RegistroTipos {
         let definicao = this.obter(nomeTipo);
         for (let passos = 0; definicao && passos < PROFUNDIDADE_MAXIMA; passos++) {
             if (definicao.nome.toLowerCase() === ancestral.toLowerCase()) return passos;
-            definicao = definicao.base ? this.obter(definicao.base) : undefined;
+            definicao = definicao.base ? this.obterBase(definicao.base) : undefined;
         }
 
         return PROFUNDIDADE_MAXIMA;
@@ -344,7 +415,7 @@ export class RegistroTipos {
         let definicao = this.obter(nomeTipo);
         for (let i = 0; definicao && i < PROFUNDIDADE_MAXIMA; i++) {
             if (definicao.nome.toLowerCase() === ancestral.toLowerCase()) return true;
-            definicao = definicao.base ? this.obter(definicao.base) : undefined;
+            definicao = definicao.base ? this.obterBase(definicao.base) : undefined;
         }
 
         return false;
@@ -361,16 +432,22 @@ export class RegistroTipos {
 
     /** Valor inicial de um campo de estrutura: inexistente em referências, uma lista em quantidades. */
     valorPadraoDoCampo(campo: CampoEstrutura): any {
-        return this.valorPadraoCampo(campo, 0);
+        return this.valorPadraoCampo(campo, 0, []);
     }
 
-    private valorPadraoCampo(campo: CampoEstrutura, profundidade: number): any {
+    private valorPadraoCampo(campo: CampoEstrutura, profundidade: number, caminho: string[]): any {
         // Referências começam inexistentes. Por isso uma estrutura pode
         // referenciar a si mesma: "um próximo nó (referência)".
         if (campo.referencia) return undefined;
 
         const tipo = this.resolverPorPrefixo(campo.tipo ?? campo.nome);
-        const valorUnitario = () => tipo ? this.valorPadrao(tipo.nome, profundidade) : undefined;
+        // Itens de lista são ponteiros no original. Um campo de um item que já está sendo construído
+        // mais acima começa inexistente, mesmo sem "(referência)": na biblioteca, uma listagem tem uma
+        // seleção de elementos, que tem um elemento, que é uma listagem.
+        if (tipo && caminho.includes(tipo.nome) && this.derivaDe(tipo.nome, 'lista') && !this.derivaDe(tipo.nome, 'listas')) {
+            return undefined;
+        }
+        const valorUnitario = () => tipo ? this.valorPadrao(tipo.nome, profundidade, caminho) : undefined;
 
         if (campo.quantidade !== undefined && campo.quantidade !== 1) {
             return Array.from({ length: campo.quantidade }, valorUnitario);

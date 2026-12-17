@@ -373,6 +373,25 @@ export class Lexador {
         }
     }
 
+    /**
+     * Como no compilador original, "chamado" designa como "denominado": "uma string chamada nome".
+     * Só vale entre duas palavras e depois de um tipo, para que "uma chamada para" e
+     * "a pilha de chamadas" continuem sendo nomes.
+     */
+    private marcarDesignadoresChamado(): void {
+        const preposicoes = new Set(['de', 'da', 'do', 'das', 'dos', 'em', 'na', 'no', 'nas', 'nos', 'para', 'por']);
+        for (let i = 1; i < this.simbolos.length - 1; i++) {
+            const simbolo = this.simbolos[i];
+            if (simbolo.tipo !== tiposDeSimbolos.IDENTIFICADOR || !/^chamad[oa]s?$/i.test(simbolo.lexema)) continue;
+            const anterior = this.simbolos[i - 1];
+            const seguinte = this.simbolos[i + 1];
+            if (anterior.linha !== simbolo.linha || seguinte.linha !== simbolo.linha) continue;
+            if (anterior.tipo !== tiposDeSimbolos.IDENTIFICADOR || preposicoes.has(anterior.lexema.toLowerCase())) continue;
+            if (seguinte.tipo !== tiposDeSimbolos.IDENTIFICADOR) continue;
+            simbolo.tipo = tiposDeSimbolos.INFORMAÇÕES_COMPLEMENTARES;
+        }
+    }
+
     mapear(codigo: string[]) {
         this.codigo = codigo;
         this.erros = [];
@@ -385,6 +404,7 @@ export class Lexador {
             this.inicioSimbolo = this.atual;
             this.analisarCaractereAtual();
         }
+        this.marcarDesignadoresChamado();
 
         return {
             simbolos: this.simbolos,
