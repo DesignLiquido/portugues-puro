@@ -63,6 +63,20 @@ describe('Processe', () => {
         expect(saidas).toEqual(['1']);
     });
 
+    it('Dispensa "retornando" quando o resultado não interessa', async () => {
+        const chamadas: any[][] = [];
+        saidas = [];
+        interpretador = new Interpretador((saida: string) => saidas.push(saida));
+        interpretador.funcoesExternas.set(chaveFuncaoExterna('gdi32.dll', 'Pie'), (argumentos) => { chamadas.push(argumentos); return 1; });
+        const { simbolos } = new Lexador().mapear([
+            'Atribua 339 para um número.',
+            'Processe "gdi32.dll" "Pie" com 0 e 40 e 40 e 360 e 360 e 360 e 200 e o número e 120.',
+        ]);
+        await interpretador.interpretar(new AvaliadorSintatico().analisar(simbolos));
+        expect(interpretador.erros).toEqual([]);
+        expect(chamadas).toEqual([[0, 40, 40, 360, 360, 360, 200, 339, 120]]);
+    });
+
     it('Usa funções externas acrescentadas por quem usa o interpretador', async () => {
         saidas = [];
         interpretador = new Interpretador((saida: string) => saidas.push(saida));

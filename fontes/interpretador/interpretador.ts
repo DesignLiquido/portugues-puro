@@ -346,12 +346,26 @@ export class Interpretador implements VisitanteComumInterface {
         if (!Object.prototype.hasOwnProperty.call(dono, this.chaveCampo(dono, expressao.campo))) {
             throw new ErroEmTempoDeExecucao(
                 expressao.simbolosCampo[0],
-                `"${nomeDono}" não possui o campo "${expressao.campo}".`,
+                `"${nomeDono}" não possui o campo "${expressao.campo}".` + this.dicaArtigoDepoisDoE(expressao.campo),
                 expressao.linha
             );
         }
 
         return dono;
+    }
+
+    /**
+     * Um "e" seguido de um nome sem artigo faz parte do nome, como em "preto e branco".
+     * Quando um nome assim não é encontrado, provavelmente faltou o artigo que faria do "e"
+     * um separador de valores: "a saturação desta cor e tonalidade desta cor".
+     * @param nome O nome não encontrado.
+     * @returns A dica, começando por espaço, ou um texto vazio se o nome não tem "e".
+     */
+    private dicaArtigoDepoisDoE(nome: string): string {
+        const partes = nome.split(' e ');
+        if (partes.length < 2) return '';
+        const depoisDoE = partes[1].split(' ')[0];
+        return ` Se o "e" separa dois valores, ponha um artigo depois dele: "e a ${depoisDoE}" ou "e o ${depoisDoE}".`;
     }
 
     /**

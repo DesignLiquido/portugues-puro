@@ -156,6 +156,17 @@ describe('Interpretador', () => {
                 expect(interpretador.erros[0].erroInterno.message).toBe('"caixa" não possui o campo "profundidade".');
             });
 
+            it('Campo inexistente com "e" sem artigo sugere o artigo', async () => {
+                await executar([
+                    'Uma cor é uma estrutura com uma matiz e uma saturação e uma tonalidade.',
+                    'Escreva a saturação desta cor e tonalidade desta cor.',
+                ]);
+                expect(interpretador.erros[0].erroInterno.message).toBe(
+                    '"cor" não possui o campo "cor e tonalidade". ' +
+                    'Se o "e" separa dois valores, ponha um artigo depois dele: "e a tonalidade" ou "e o tonalidade".'
+                );
+            });
+
             it('Possessivo sobre algo que não é estrutura gera erro', async () => {
                 await executar([
                     'Atribua 3 para um número.',
