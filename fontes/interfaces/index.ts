@@ -12,6 +12,7 @@ export * from './erro-interpretador';
 export * from './escopo-execucao';
 export * from './falha';
 export * from './informacao-tipo-interface';
+export * from './opcoes-interpretador';
 export * from './opcoes-pipeline-resolucao';
 export * from './origem-arquivo';
 export * from './palavra-formatador';

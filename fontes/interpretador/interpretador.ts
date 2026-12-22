@@ -29,6 +29,7 @@ import { RemovaAspas } from "../declaracoes/remova-aspas";
 import { Cite } from "../declaracoes/cite";
 import { Processe } from "../declaracoes/processe";
 import { Decodifique } from "../declaracoes/decodifique";
+import { OpcoesInterpretador } from "../interfaces/opcoes-interpretador";
 import { chaveFuncaoExterna, FuncaoExterna, funcoesExternasPadrao } from "./funcoes-externas";
 import { Global } from "../declaracoes/global";
 import { caracteresNomeados } from "./caracteres-nomeados";
@@ -97,13 +98,15 @@ export class Interpretador implements VisitanteComumInterface {
      * `chaveFuncaoExterna`: "kernel32.dll/MulDiv". Quem usa o interpretador pode acrescentar outras.
      */
     funcoesExternas: Map<string, FuncaoExterna> = funcoesExternasPadrao();
+    private codificacao: 'utf-8' | 'windows-1252';
 
-    constructor(funcaoDeRetorno?: Function) {
+    constructor(funcaoDeRetorno?: Function, opcoes?: OpcoesInterpretador) {
         this.erros = [];
         this.tipos = new RegistroTipos();
         this.resultadoInterpretador = [];
         this.pilhaEscoposExecucao = new PilhaEscoposExecucao();
         this.funcaoDeRetorno = funcaoDeRetorno || console.log;
+        this.codificacao = opcoes?.codificacao ?? 'windows-1252';
 
         const escopoExecucao: EscopoExecucao = {
             declaracoes: [],
@@ -1143,7 +1146,7 @@ export class Interpretador implements VisitanteComumInterface {
                 // Como na biblioteca original, um código também serve: "A próxima letra é uma letra igual a 65."
                 if (typeof valor === 'string' && valor.length === 1) return valor;
                 if (typeof valor === 'number' && Number.isInteger(valor) && valor >= 0 && valor <= 255) {
-                    return new TextDecoder('windows-1252').decode(Uint8Array.of(valor));
+                    return new TextDecoder(this.codificacao).decode(Uint8Array.of(valor));
                 }
                 throw erro(`${this.descreverValorDeGlobal(valor)} não pode ser o valor ${descricao}. Use um caractere entre aspas ou um código de 0 a 255.`);
             case 'sinalizador':
@@ -1178,7 +1181,7 @@ export class Interpretador implements VisitanteComumInterface {
      */
     private bytesDoHexadecimal(digitos: string): string {
         const pares = (digitos.length % 2 ? '0' + digitos : digitos).match(/../g) ?? [];
-        return new TextDecoder('windows-1252').decode(Uint8Array.from(pares.map(par => parseInt(par, 16))));
+        return new TextDecoder(this.codificacao).decode(Uint8Array.from(pares.map(par => parseInt(par, 16))));
     }
 
     private descreverValorDeGlobal(valor: any): string {

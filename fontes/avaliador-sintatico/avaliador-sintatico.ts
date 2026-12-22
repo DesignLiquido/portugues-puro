@@ -1147,9 +1147,35 @@ export class AvaliadorSintatico {
         }
         const construtoArgumento = this.expressao(mensagemDeErro);
 
+        this.consumirDestinoEscrevaOpcional();
         this.consumirFimDeDeclaracao();
 
         return new Escreva(simboloEscreva.linha, [construtoArgumento]);
+    }
+
+    /**
+     * Consome destinos opcionais de saída padrão em "Escreva ... para a saída padrão." / "para StdOut." / "no console.".
+     */
+    private consumirDestinoEscrevaOpcional(): void {
+        const destinos = [
+            ['para', 'a', 'saída', 'padrão'],
+            ['para', 'saída', 'padrão'],
+            ['para', 'stdout'],
+            ['para', 'a', 'saída', 'de', 'erro'],
+            ['para', 'saída', 'de', 'erro'],
+            ['para', 'stderr'],
+            ['para', 'o', 'console'],
+            ['para', 'console'],
+            ['no', 'console'],
+            ['em', 'console']
+        ];
+
+        for (const padrao of destinos) {
+            if (padrao.every((palavra, i) => this.lexemaEm(this.atual + i) === palavra)) {
+                this.atual += padrao.length;
+                return;
+            }
+        }
     }
 
     /**

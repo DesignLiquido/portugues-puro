@@ -102,4 +102,39 @@ describe('Processe', () => {
     it('Exige o nome da função depois do nome da biblioteca', async () => {
         await expect(executar(['Processe "kernel32.dll" com 1.'])).rejects.toThrow(/Esperado o nome da função, entre aspas/);
     });
+
+    it('Suporta módulos agnósticos de plataforma (sistema, tempo, audio, cores)', async () => {
+        await executar([
+            'Processe "sistema" "multiplicar_dividir" com 5 e 7 e 2 retornando um número.',
+            'Escreva o número para a saída padrão.',
+            'Processe "sistema" "ultimo_erro" retornando um número denominado erro.',
+            'Escreva o erro no console.',
+            'Processe "tempo" "milissegundos_atuais" retornando um número denominado agora.',
+            'Processe "audio" "bipe" com 264 e 100 obtendo uma contagem.',
+            'Escreva a contagem para StdOut.',
+            'Processe "cores" "hsl_para_rgb" com 0 e 120 e 240 retornando uma cor.',
+            'Escreva a cor.',
+            'Processe "cores" "hsl_para_rgb" com 80 e 120 e 240 retornando uma segunda cor.',
+            'Escreva a segunda cor.',
+        ]);
+        expect(interpretador.erros).toEqual([]);
+        expect(saidas).toEqual(['18', '0', '1', '255', '65280']);
+    });
+
+    it('Aceita codificação UTF-8 opcional e mantém windows-1252 por padrão', async () => {
+        saidas = [];
+        const { simbolos } = new Lexador().mapear([
+            'O caractere especial é um texto igual a $C3A1.',
+            'Escreva o caractere especial.',
+        ]);
+        const declaracoes = new AvaliadorSintatico().analisar(simbolos);
+
+        const interpWin = new Interpretador((s: string) => saidas.push(s));
+        await interpWin.interpretar(declaracoes);
+
+        const interpUtf8 = new Interpretador((s: string) => saidas.push(s), { codificacao: 'utf-8' });
+        await interpUtf8.interpretar(declaracoes);
+
+        expect(saidas).toEqual(['Ã¡', 'á']);
+    });
 });
