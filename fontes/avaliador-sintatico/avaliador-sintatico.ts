@@ -167,6 +167,8 @@ const frasesDeAparar: { palavras: string[], lado: 'início' | 'final', quantidad
     { palavras: ['os', 'caracteres', 'ignoráveis', 'no', 'início'], lado: 'início' },
     { palavras: ['os', 'caracteres', 'ignoráveis', 'no', 'final'], lado: 'final' },
     { palavras: ['inicial', 'noise'], lado: 'início' },
+    { palavras: ['ruído', 'inicial'], lado: 'início' },
+    { palavras: ['o', 'ruído', 'inicial'], lado: 'início' },
     { palavras: ['algum', 'caractere', 'ignorável', 'final'], lado: 'final' },
     { palavras: ['alguma', 'barra', 'invertida', 'final'], lado: 'final', caractere: '\\' },
     { palavras: ['alguma', 'quebra', 'de', 'linha', 'final'], lado: 'final', caractere: '\n' },
@@ -2513,7 +2515,7 @@ export class AvaliadorSintatico {
                 throw this.erro(this.simboloAtual(), mensagem);
             }
         } else {
-            alvo = this.referencia(`Esperado o texto a converter após "${verbo.lexema}", como em ${nomeDoVerbo in verbosDeLetras ? `"${verbo.lexema} a string."` : exemplo}`);
+            alvo = this.referencia(`Esperado o texto a converter após "${verbo.lexema}", como em ${nomeDoVerbo in verbosDeLetras ? `"${verbo.lexema} o texto."` : exemplo}`);
         }
 
         let caixa: 'maiúsculas' | 'minúsculas';

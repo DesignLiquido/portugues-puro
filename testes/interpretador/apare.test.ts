@@ -44,6 +44,8 @@ describe('Aparar textos', () => {
             ['Elimine os resíduos dessa string.', 'ambos', undefined, 'string'],
             ['Remova os caracteres ignoráveis no início desde a string.', 'início', undefined, 'string'],
             ['Remova inicial noise desde a string.', 'início', undefined, 'string'],
+            ['Remova ruído inicial desde o texto.', 'início', undefined, 'texto'],
+            ['Remova o ruído inicial desde o texto.', 'início', undefined, 'texto'],
             ['Remova algum caractere ignorável final desde a string.', 'final', undefined, 'string'],
             ['Remova os caracteres ignoráveis no final dessa string.', 'final', undefined, 'string'],
             ['Remova o primeiro caractere desde a string.', 'início', 1, 'string'],
