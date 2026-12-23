@@ -74,8 +74,8 @@ const artigosEPronomes = [
 ];
 
 /** Símbolos que podem iniciar um valor: "e" antes deles separa dois valores ou dois campos. */
-/** Palavras que introduzem o conceito que recebe o resultado de "Processe". */
-const palavrasDeDevolucao = ['retornando', 'recebendo', 'obtendo'];
+/** Palavras que introduzem o conceito que recebe o resultado de "Processe" / "Chame a função ...". */
+const palavrasDeDevolucao = ['retornando', 'recebendo', 'obtendo', 'solicitando'];
 
 const iniciosDeValor = [
     ...artigosEPronomes,
@@ -2323,17 +2323,37 @@ export class AvaliadorSintatico {
     }
 
     /**
-     * Processe "<biblioteca>" "<função>" [com|usando <valor> e <valor> ...] [retornando|recebendo|obtendo <referência>].
-     * Processe <ponteiro> [com|usando ...] [retornando ...].
+     * Processe "<biblioteca>" "<função>" [com|usando <valor> e <valor> ...] [solicitando|retornando|recebendo|obtendo <referência>].
+     * Chame a função "<função>" da biblioteca "<biblioteca>" [com|usando ...] [solicitando|retornando ...].
+     * Processe <ponteiro> [com|usando ...] [solicitando|retornando ...].
      */
-    private declaracaoProcesse(): Processe {
+    private declaracaoProcesse(formaChameFuncao: boolean = false): Processe {
         const verbo = this.avancarEDevolverAnterior();
-        const exemplo = `Ex.: "Processe "kernel32.dll" "GetTickCount" retornando um número."`;
+        const exemplo = formaChameFuncao
+            ? `Ex.: "Chame a função "GetTickCount" da biblioteca "kernel32.dll" solicitando um número."`
+            : `Ex.: "Processe "kernel32.dll" "GetTickCount" retornando um número."`;
         const palavrasDeParadaAnteriores = this.palavrasDeParada;
         this.palavrasDeParada = new Set([...palavrasDeParadaAnteriores, ...palavrasDeDevolucao, 'com', 'usando']);
         try {
             let externa: { biblioteca: string, funcao: string } | { ponteiro: Construto };
-            if (this.verificarTipoSimboloAtual(tiposDeSimbolos.TEXTO)) {
+            if (formaChameFuncao) {
+                this.avancarEDevolverAnterior(); // 'a'
+                this.avancarEDevolverAnterior(); // 'função' | 'funcao'
+                if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.TEXTO)) {
+                    throw this.erro(this.simboloAtual(), `Esperado o nome da função, entre aspas, após "Chame a função". ${exemplo}`);
+                }
+                const funcao = String(this.avancarEDevolverAnterior().literal);
+                if (!['da', 'de'].includes(this.lexemaAtual()) || this.lexemaEm(this.atual + 1) !== 'biblioteca') {
+                    throw this.erro(this.simboloAtual(), `Esperado "da biblioteca" após o nome da função "${funcao}". ${exemplo}`);
+                }
+                this.avancarEDevolverAnterior(); // 'da' | 'de'
+                this.avancarEDevolverAnterior(); // 'biblioteca'
+                if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.TEXTO)) {
+                    throw this.erro(this.simboloAtual(), `Esperado o nome da biblioteca, entre aspas, após "da biblioteca". ${exemplo}`);
+                }
+                const biblioteca = String(this.avancarEDevolverAnterior().literal);
+                externa = { biblioteca, funcao };
+            } else if (this.verificarTipoSimboloAtual(tiposDeSimbolos.TEXTO)) {
                 const biblioteca = String(this.avancarEDevolverAnterior().literal);
                 if (!this.verificarTipoSimboloAtual(tiposDeSimbolos.TEXTO)) {
                     throw this.erro(this.simboloAtual(), `Esperado o nome da função, entre aspas, após a biblioteca "${biblioteca}" em "${verbo.lexema}". ${exemplo}`);
@@ -2686,6 +2706,9 @@ export class AvaliadorSintatico {
                 if (verbo === 'substitua') return this.declaracaoSubstitua();
                 if (verbo === 'cite') return this.declaracaoCite();
                 if (verbo === 'processe') return this.declaracaoProcesse();
+                if (verbo === 'chame' && this.lexemaEm(this.atual + 1) === 'a' && ['função', 'funcao'].includes(this.lexemaEm(this.atual + 2))) {
+                    return this.declaracaoProcesse(true);
+                }
                 if (verbo === 'decodifique') return this.declaracaoDecodifique();
                 if (verbo === 'aloque') return this.declaracaoAloque();
                 if (verbo === 'elimine' && this.lexemaEm(this.atual + 1) === 'os' && this.lexemaEm(this.atual + 2) === 'resíduos') {

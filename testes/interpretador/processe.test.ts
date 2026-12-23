@@ -137,4 +137,15 @@ describe('Processe', () => {
 
         expect(saidas).toEqual(['Ã¡', 'á']);
     });
+
+    it('Suporta a sintaxe "Chame a função ... da biblioteca ... solicitando ..."', async () => {
+        await executar([
+            'Chame a função "multiplicar_dividir" da biblioteca "sistema" com 5 e 7 e 2 solicitando um número.',
+            'Escreva o número para a saída padrão.',
+            'Chame a função "hsl_para_rgb" da biblioteca "cores" com 0 e 120 e 240 solicitando uma cor.',
+            'Escreva a cor.',
+        ]);
+        expect(interpretador.erros).toEqual([]);
+        expect(saidas).toEqual(['18', '255']);
+    });
 });
